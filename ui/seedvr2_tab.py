@@ -693,11 +693,13 @@ def seedvr2_tab(
                         variant="primary" if ffmpeg_available else "stop",
                         size="lg",
                         interactive=ffmpeg_available,
+                        elem_classes=["action-btn", "action-btn-upscale"],
                     )
                     preview_btn = gr.Button(
                         " First-frame Preview" if ffmpeg_available else " Preview (ffmpeg required)",
                         size="lg",
                         interactive=ffmpeg_available,
+                        elem_classes=["action-btn", "action-btn-preview"],
                     )
 
                 # Row 2: Confirm cancel + Cancel
@@ -714,6 +716,7 @@ def seedvr2_tab(
                         size="md",
                         min_width=170,  # Middle size: larger than small, not oversized
                         scale=1,
+                        elem_classes=["action-btn", "action-btn-cancel"],
                     )
             
             with gr.Accordion(" Upscaled Output", open=True):
@@ -816,8 +819,16 @@ def seedvr2_tab(
 
             # Utility buttons - MOVED HERE: directly under output panel as requested
             with gr.Row():
-                open_outputs_btn = gr.Button(" Open Outputs Folder", size="lg")
-                delete_temp_btn = gr.Button(" Delete Temp Folder", size="lg")
+                open_outputs_btn = gr.Button(
+                    " Open Outputs Folder",
+                    size="lg",
+                    elem_classes=["action-btn", "action-btn-open"],
+                )
+                delete_temp_btn = gr.Button(
+                    " Delete Temp Folder",
+                    size="lg",
+                    elem_classes=["action-btn", "action-btn-clear"],
+                )
             
             delete_confirm = gr.Checkbox(
                 label=" Confirm delete temp folder (required for safety)",

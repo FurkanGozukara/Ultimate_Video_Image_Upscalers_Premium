@@ -427,15 +427,18 @@ def gan_tab(
                 upscale_btn = gr.Button(
                     "🚀 Start Upscaling",
                     variant="primary",
-                    size="lg"
+                    size="lg",
+                    elem_classes=["action-btn", "action-btn-upscale"],
                 )
                 cancel_btn = gr.Button(
                     "⏹️ Cancel",
-                    variant="stop"
+                    variant="stop",
+                    elem_classes=["action-btn", "action-btn-cancel"],
                 )
                 preview_btn = gr.Button(
                     "👁️ Preview First Frame",
-                    size="lg"
+                    size="lg",
+                    elem_classes=["action-btn", "action-btn-preview"],
                 )
             
             cancel_confirm = gr.Checkbox(
@@ -446,8 +449,14 @@ def gan_tab(
 
             # Utility buttons
             with gr.Row():
-                open_outputs_btn = gr.Button("📂 Open Outputs Folder")
-                clear_temp_btn = gr.Button("🗑️ Clear Temp Files")
+                open_outputs_btn = gr.Button(
+                    "📂 Open Outputs Folder",
+                    elem_classes=["action-btn", "action-btn-open"],
+                )
+                clear_temp_btn = gr.Button(
+                    "🗑️ Clear Temp Files",
+                    elem_classes=["action-btn", "action-btn-clear"],
+                )
 
             # UNIVERSAL PRESET MANAGEMENT
             (

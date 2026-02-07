@@ -202,7 +202,12 @@ def face_tab(preset_manager, global_settings: Dict[str, Any], shared_state: gr.S
                             placeholder="Leave empty for default outputs folder",
                         )
 
-                    process_btn = gr.Button("✨ Restore Faces", variant="primary", size="lg")
+                    process_btn = gr.Button(
+                        "✨ Restore Faces",
+                        variant="primary",
+                        size="lg",
+                        elem_classes=["action-btn", "action-btn-upscale"],
+                    )
 
                 # Right: output
                 with gr.Column(scale=2):

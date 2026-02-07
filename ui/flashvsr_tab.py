@@ -381,11 +381,13 @@ def flashvsr_tab(
                 upscale_btn = gr.Button(
                     "🚀 Start Upscaling",
                     variant="primary",
-                    size="lg"
+                    size="lg",
+                    elem_classes=["action-btn", "action-btn-upscale"],
                 )
                 cancel_btn = gr.Button(
                     "⏹️ Cancel",
-                    variant="stop"
+                    variant="stop",
+                    elem_classes=["action-btn", "action-btn-cancel"],
                 )
             
             cancel_confirm = gr.Checkbox(
@@ -396,8 +398,14 @@ def flashvsr_tab(
             
             # Utility buttons
             with gr.Row():
-                open_outputs_btn = gr.Button("📂 Open Outputs")
-                clear_temp_btn = gr.Button("🗑️ Clear Temp")
+                open_outputs_btn = gr.Button(
+                    "📂 Open Outputs",
+                    elem_classes=["action-btn", "action-btn-open"],
+                )
+                clear_temp_btn = gr.Button(
+                    "🗑️ Clear Temp",
+                    elem_classes=["action-btn", "action-btn-clear"],
+                )
             
             # UNIVERSAL PRESET MANAGEMENT
             (

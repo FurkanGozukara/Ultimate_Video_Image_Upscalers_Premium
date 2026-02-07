@@ -188,7 +188,8 @@ def create_action_buttons(
             "🚀 Start Processing" if ffmpeg_available else "❌ Processing (ffmpeg required)",
             variant="primary" if ffmpeg_available else "stop",
             size="lg",
-            interactive=ffmpeg_available
+            interactive=ffmpeg_available,
+            elem_classes=["action-btn", "action-btn-upscale"],
         )
         
         cancel_confirm = None
@@ -202,7 +203,8 @@ def create_action_buttons(
             cancel_btn = gr.Button(
                 "⏹️ Cancel",
                 variant="stop",
-                scale=1
+                scale=1,
+                elem_classes=["action-btn", "action-btn-cancel"],
             )
         
         preview_btn = None
@@ -210,7 +212,8 @@ def create_action_buttons(
             preview_btn = gr.Button(
                 "👁️ Preview First Frame" if ffmpeg_available else "❌ Preview (ffmpeg required)",
                 size="lg",
-                interactive=ffmpeg_available
+                interactive=ffmpeg_available,
+                elem_classes=["action-btn", "action-btn-preview"],
             )
     
     return upscale_btn, cancel_confirm, cancel_btn, preview_btn
@@ -224,8 +227,16 @@ def create_utility_buttons() -> Tuple[gr.Button, gr.Button, gr.Checkbox]:
         Tuple of (open_outputs_btn, clear_temp_btn, delete_confirm)
     """
     with gr.Row():
-        open_outputs_btn = gr.Button("📂 Open Outputs Folder", size="lg")
-        clear_temp_btn = gr.Button("🗑️ Clear Temp Files", size="lg")
+        open_outputs_btn = gr.Button(
+            "📂 Open Outputs Folder",
+            size="lg",
+            elem_classes=["action-btn", "action-btn-open"],
+        )
+        clear_temp_btn = gr.Button(
+            "🗑️ Clear Temp Files",
+            size="lg",
+            elem_classes=["action-btn", "action-btn-clear"],
+        )
     
     delete_confirm = gr.Checkbox(
         label="⚠️ Confirm delete temp (required for safety)",

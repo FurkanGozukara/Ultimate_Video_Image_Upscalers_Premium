@@ -468,12 +468,14 @@ def rife_tab(
                 process_btn = gr.Button(
                     "🚀 Process Video",
                     variant="primary",
-                    size="lg"
+                    size="lg",
+                    elem_classes=["action-btn", "action-btn-upscale"],
                 )
                 cancel_btn = gr.Button(
                     "⏹️ Cancel",
                     variant="stop",
-                    size="lg"
+                    size="lg",
+                    elem_classes=["action-btn", "action-btn-cancel"],
                 )
             
             cancel_confirm = gr.Checkbox(
@@ -484,8 +486,14 @@ def rife_tab(
 
             # Utility buttons
             with gr.Row():
-                open_outputs_btn = gr.Button("📂 Open Outputs Folder")
-                clear_temp_btn = gr.Button("🗑️ Clear Temp Files")
+                open_outputs_btn = gr.Button(
+                    "📂 Open Outputs Folder",
+                    elem_classes=["action-btn", "action-btn-open"],
+                )
+                clear_temp_btn = gr.Button(
+                    "🗑️ Clear Temp Files",
+                    elem_classes=["action-btn", "action-btn-clear"],
+                )
 
             # UNIVERSAL PRESET MANAGEMENT
             (

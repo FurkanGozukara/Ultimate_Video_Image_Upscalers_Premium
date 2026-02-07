@@ -440,6 +440,135 @@ def main():
         grid-template-columns: minmax(110px, 40%) minmax(0, 1fr);
       }
     }
+
+    /* Distinct action button styles across all processing tabs */
+    .gradio-container {
+      --action-text: #f8fafc;
+      --action-border: rgba(255, 255, 255, 0.28);
+      --action-focus: rgba(56, 189, 248, 0.55);
+    }
+    .action-btn button,
+    button.action-btn {
+      position: relative;
+      overflow: hidden;
+      border-radius: 14px !important;
+      border: 1px solid var(--action-border) !important;
+      color: var(--action-text) !important;
+      font-weight: 800 !important;
+      letter-spacing: 0.2px;
+      transition: transform 0.16s ease, box-shadow 0.22s ease, filter 0.22s ease, border-color 0.22s ease;
+    }
+    .action-btn button:focus-visible,
+    button.action-btn:focus-visible {
+      outline: none !important;
+      box-shadow: 0 0 0 3px var(--action-focus), 0 10px 24px rgba(2, 6, 23, 0.32) !important;
+    }
+    .action-btn button:hover,
+    button.action-btn:hover {
+      transform: translateY(-1px);
+      filter: saturate(1.08);
+    }
+    .action-btn button:active,
+    button.action-btn:active {
+      transform: translateY(0px) scale(0.995);
+    }
+    .action-btn button:disabled,
+    button.action-btn:disabled {
+      filter: saturate(0.45) brightness(0.82);
+      opacity: 0.68;
+      transform: none;
+      box-shadow: none !important;
+    }
+
+    /* Hero button: Upscale / Process */
+    .action-btn-upscale button,
+    button.action-btn-upscale {
+      background: linear-gradient(135deg, #4338ca 0%, #0f766e 52%, #15803d 100%) !important;
+      border-color: rgba(167, 243, 208, 0.9) !important;
+      box-shadow: 0 12px 28px rgba(21, 128, 61, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    }
+    .action-btn-upscale button::after,
+    button.action-btn-upscale::after {
+      content: "";
+      position: absolute;
+      inset: -40% auto -40% -28%;
+      width: 30%;
+      transform: rotate(18deg);
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.0), rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.0));
+      animation: actionSweep 2.25s linear infinite;
+      pointer-events: none;
+    }
+    .action-btn-upscale button:hover,
+    button.action-btn-upscale:hover {
+      box-shadow: 0 16px 34px rgba(21, 128, 61, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+      border-color: rgba(187, 247, 208, 1) !important;
+    }
+
+    /* Preview */
+    .action-btn-preview button,
+    button.action-btn-preview {
+      background: linear-gradient(135deg, #1e40af 0%, #0369a1 56%, #0f766e 100%) !important;
+      box-shadow: 0 10px 24px rgba(14, 116, 144, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+    }
+    .action-btn-preview button:hover,
+    button.action-btn-preview:hover {
+      box-shadow: 0 12px 28px rgba(14, 116, 144, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+    }
+
+    /* Cancel */
+    .action-btn-cancel button,
+    button.action-btn-cancel {
+      background: linear-gradient(135deg, #b91c1c 0%, #dc2626 60%, #fb7185 100%) !important;
+      border-color: rgba(254, 202, 202, 0.9) !important;
+      box-shadow: 0 10px 24px rgba(220, 38, 38, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+    }
+    .action-btn-cancel button:hover,
+    button.action-btn-cancel:hover {
+      box-shadow: 0 12px 30px rgba(220, 38, 38, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    }
+
+    /* Open Outputs */
+    .action-btn-open button,
+    button.action-btn-open {
+      background: linear-gradient(135deg, #047857 0%, #0f766e 58%, #14b8a6 100%) !important;
+      box-shadow: 0 10px 24px rgba(15, 118, 110, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+    }
+    .action-btn-open button:hover,
+    button.action-btn-open:hover {
+      box-shadow: 0 12px 28px rgba(15, 118, 110, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    }
+
+    /* Clear/Delete Temp */
+    .action-btn-clear button,
+    button.action-btn-clear {
+      background: linear-gradient(135deg, #9a3412 0%, #c2410c 55%, #f97316 100%) !important;
+      border-color: rgba(254, 215, 170, 0.95) !important;
+      box-shadow: 0 10px 24px rgba(194, 65, 12, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+    }
+    .action-btn-clear button:hover,
+    button.action-btn-clear:hover {
+      box-shadow: 0 12px 28px rgba(194, 65, 12, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+    }
+
+    @keyframes actionSweep {
+      0% {
+        left: -32%;
+      }
+      100% {
+        left: 115%;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .action-btn button,
+      button.action-btn {
+        border-radius: 12px !important;
+      }
+      .action-btn-upscale button,
+      button.action-btn-upscale {
+        box-shadow: 0 10px 24px rgba(21, 128, 61, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+      }
+    }
     """
 
     # =========================================================================
