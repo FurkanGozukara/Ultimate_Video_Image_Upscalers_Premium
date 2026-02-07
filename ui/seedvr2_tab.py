@@ -9,6 +9,7 @@ import gradio as gr
 from pathlib import Path
 from typing import Dict, Any, List
 import copy
+import html
 import threading
 import time
 
@@ -1529,13 +1530,33 @@ def seedvr2_tab(
     )
 
     # Wrapper functions for generator support in Gradio 6.2.0
+    def _queue_status_indicator(title: str, subtitle: str, spinning: bool = True):
+        """Render queue/runtime status using the same rich card style as processing."""
+        safe_title = html.escape(str(title or ""))
+        safe_subtitle = html.escape(str(subtitle or ""))
+        spinner_style = "" if spinning else ' style="opacity:0.45; animation:none;"'
+        indicator_html = (
+            '<div class="processing-banner">'
+            f'<div class="processing-spinner"{spinner_style}></div>'
+            '<div class="processing-col">'
+            f'<div class="processing-text">{safe_title}</div>'
+            f'<div class="processing-sub">{safe_subtitle}</div>'
+            "</div></div>"
+        )
+        return gr.update(value=indicator_html, visible=True)
+
     def _queued_waiting_output(state, ticket_id: str, position: int):
         safe_state = state or {}
         pos = max(1, int(position)) if position else "?"
+        title = f"Queue waiting: {ticket_id} (position {pos})"
+        subtitle = (
+            f"Queued and waiting for active processing slot. Queue position: {pos}. "
+            "Scroll down to see run logs and completed chunk previews."
+        )
         return (
-            gr.update(value=f"Queue waiting: {ticket_id} (position {pos})"),
+            gr.update(value=title),
             gr.update(value=f"Queued and waiting for active processing slot. Queue position: {pos}."),
-            f"Queued ({pos})",
+            _queue_status_indicator(title, subtitle, spinning=True),
             gr.update(),
             gr.update(),
             f"Queue position: {pos}",
@@ -1552,10 +1573,12 @@ def seedvr2_tab(
 
     def _queued_cancelled_output(state, ticket_id: str):
         safe_state = state or {}
+        title = f"Queue item removed: {ticket_id}"
+        subtitle = "This queued request was removed before processing started."
         return (
-            gr.update(value=f"Queue item removed: {ticket_id}"),
-            gr.update(value="This queued request was removed before processing started."),
-            "Canceled",
+            gr.update(value=title),
+            gr.update(value=subtitle),
+            _queue_status_indicator(title, subtitle, spinning=False),
             gr.update(),
             gr.update(),
             "Removed from queue",
@@ -1572,10 +1595,12 @@ def seedvr2_tab(
 
     def _queue_disabled_busy_output(state):
         safe_state = state or {}
+        title = "Processing already in progress (queue disabled)."
+        subtitle = "Enable 'Enable Queue' in Global Settings to stack additional requests."
         return (
-            gr.update(value="Processing already in progress (queue disabled)."),
-            gr.update(value="Enable 'Enable Queue' in Global Settings to stack additional requests."),
-            "Busy",
+            gr.update(value=title),
+            gr.update(value=subtitle),
+            _queue_status_indicator(title, subtitle, spinning=False),
             gr.update(),
             gr.update(),
             "Queue disabled: request ignored",
@@ -1615,12 +1640,19 @@ def seedvr2_tab(
                     yield merge_payload_state(payload, live_state)
                 return
 
+            wait_notice_sent = False
             while not ticket.start_event.wait(timeout=0.5):
                 if ticket.cancel_event.is_set():
                     yield _queued_cancelled_output(live_state, ticket.job_id)
                     return
-                pos = queue_manager.waiting_position(ticket.job_id)
-                yield _queued_waiting_output(live_state, ticket.job_id, pos)
+                if not wait_notice_sent:
+                    try:
+                        pos = queue_manager.waiting_position(ticket.job_id)
+                        pos_text = max(1, int(pos)) if pos else "?"
+                        gr.Info(f"Queued: {ticket.job_id} (position {pos_text})")
+                    except Exception:
+                        pass
+                    wait_notice_sent = True
 
             if ticket.cancel_event.is_set() and not queue_manager.is_active(ticket.job_id):
                 yield _queued_cancelled_output(live_state, ticket.job_id)
@@ -1666,12 +1698,19 @@ def seedvr2_tab(
                     yield merge_payload_state(payload, live_state)
                 return
 
+            wait_notice_sent = False
             while not ticket.start_event.wait(timeout=0.5):
                 if ticket.cancel_event.is_set():
                     yield _queued_cancelled_output(live_state, ticket.job_id)
                     return
-                pos = queue_manager.waiting_position(ticket.job_id)
-                yield _queued_waiting_output(live_state, ticket.job_id, pos)
+                if not wait_notice_sent:
+                    try:
+                        pos = queue_manager.waiting_position(ticket.job_id)
+                        pos_text = max(1, int(pos)) if pos else "?"
+                        gr.Info(f"Queued: {ticket.job_id} (position {pos_text})")
+                    except Exception:
+                        pass
+                    wait_notice_sent = True
 
             if ticket.cancel_event.is_set() and not queue_manager.is_active(ticket.job_id):
                 yield _queued_cancelled_output(live_state, ticket.job_id)

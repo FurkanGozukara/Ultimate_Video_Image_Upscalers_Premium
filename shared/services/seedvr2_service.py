@@ -3314,6 +3314,91 @@ def build_seedvr2_callbacks(
                 r"\b(?P<stage>upscaling|decoding|encoding)\s+batch\s+(?P<current>\d+)\s*/\s*(?P<total>\d+)\b",
                 re.IGNORECASE,
             )
+            chunk_duration_by_index: Dict[int, float] = {}
+            chunk_duration_total = 0.0
+            chunk_duration_loaded = False
+
+            def _try_load_chunk_duration_weights() -> None:
+                """
+                Best-effort chunk weight discovery.
+
+                For video chunking, this uses split chunk durations from `run_dir/input_chunks`.
+                For frame-folder chunking, it falls back to frame counts as relative work units.
+                """
+                nonlocal chunk_duration_by_index, chunk_duration_total, chunk_duration_loaded
+                if chunk_duration_loaded:
+                    return
+
+                try:
+                    run_dir_raw = settings.get("_run_dir")
+                    if not run_dir_raw:
+                        return
+                    input_chunks_dir = Path(str(run_dir_raw)) / "input_chunks"
+                    if not input_chunks_dir.exists() or not input_chunks_dir.is_dir():
+                        return
+
+                    discovered: Dict[int, float] = {}
+                    for cand in sorted(input_chunks_dir.iterdir()):
+                        m = re.search(r"chunk_(\d+)", cand.stem.lower())
+                        if not m:
+                            continue
+                        idx = int(m.group(1))
+                        unit = 0.0
+                        try:
+                            if cand.is_file():
+                                unit = float(get_media_duration_seconds(str(cand)) or 0.0)
+                            elif cand.is_dir():
+                                unit = float(
+                                    sum(
+                                        1
+                                        for f in cand.iterdir()
+                                        if f.is_file() and f.suffix.lower() in SEEDVR2_IMAGE_EXTS
+                                    )
+                                )
+                        except Exception:
+                            unit = 0.0
+
+                        discovered[idx] = unit if unit > 0 else 1.0
+
+                    if discovered:
+                        chunk_duration_by_index = discovered
+                        chunk_duration_total = float(sum(discovered.values()))
+                        if chunk_duration_total > 0:
+                            chunk_duration_loaded = True
+                except Exception:
+                    # Weighted progress is best-effort; fallback logic below remains valid.
+                    pass
+
+            def _overall_fraction_for_chunk(chunk_idx: int, in_chunk_fraction: float) -> float:
+                in_chunk_fraction = max(0.0, min(1.0, float(in_chunk_fraction)))
+                safe_total_chunks = max(1, int(total_chunks_estimate))
+                safe_chunk_idx = min(max(1, int(chunk_idx or 1)), safe_total_chunks)
+
+                if safe_total_chunks <= 1:
+                    return max(0.0, min(0.999, in_chunk_fraction))
+
+                _try_load_chunk_duration_weights()
+                if chunk_duration_loaded and chunk_duration_total > 0:
+                    completed_units = 0.0
+                    for idx in range(1, safe_chunk_idx):
+                        completed_units += float(chunk_duration_by_index.get(idx, 0.0))
+
+                    current_unit = float(chunk_duration_by_index.get(safe_chunk_idx, 0.0))
+                    if current_unit <= 0:
+                        remaining_units = max(0.0, float(chunk_duration_total) - completed_units)
+                        remaining_chunks = max(1, safe_total_chunks - safe_chunk_idx + 1)
+                        current_unit = (
+                            (remaining_units / remaining_chunks)
+                            if remaining_units > 0
+                            else (float(chunk_duration_total) / safe_total_chunks)
+                        )
+
+                    weighted = (completed_units + current_unit * in_chunk_fraction) / max(1e-9, float(chunk_duration_total))
+                    return max(0.0, min(0.999, weighted))
+
+                # Fallback: equal-weight chunks.
+                uniform = (max(0, safe_chunk_idx - 1) + in_chunk_fraction) / safe_total_chunks
+                return max(0.0, min(0.999, uniform))
 
             def _normalize_stage(stage_raw: str) -> Tuple[str, str]:
                 stage_key = str(stage_raw or "").strip().lower()
@@ -3359,7 +3444,17 @@ def build_seedvr2_callbacks(
                         if chunk_match:
                             phase = str(chunk_match.group(1) or "").lower()
                             chunk_idx = int(chunk_match.group(2))
+                            prev_total_chunks_estimate = total_chunks_estimate
                             total_chunks_estimate = max(1, int(chunk_match.group(3)))
+                            if (
+                                total_chunks_estimate > prev_total_chunks_estimate
+                                and completed_chunk_count < total_chunks_estimate
+                            ):
+                                # If we previously assumed a single chunk, stale near-100% progress
+                                # must be capped once we discover multiple chunks.
+                                cap_chunk_idx = max(1, chunk_idx)
+                                conservative_cap = _overall_fraction_for_chunk(cap_chunk_idx, 0.999)
+                                last_progress_value = min(last_progress_value, conservative_cap)
                             active_chunk_idx = max(1, chunk_idx)
                             if phase == "processing" and active_stage_chunk_idx != active_chunk_idx:
                                 active_stage_name = ""
@@ -3374,11 +3469,21 @@ def build_seedvr2_callbacks(
                                     active_stage_batch_total = 0
                                     active_stage_percent = 0.0
                             if pct_value is not None:
-                                last_progress_value = max(last_progress_value, min(0.999, pct_value / 100.0))
+                                pct_fraction = max(0.0, min(1.0, pct_value / 100.0))
+                                if total_chunks_estimate > 1:
+                                    # Log percentages on "processing chunk X/Y (...%)" are chunk-local,
+                                    # so convert them into overall progress.
+                                    if phase == "completed":
+                                        overall_fraction = _overall_fraction_for_chunk(chunk_idx, 1.0)
+                                    else:
+                                        overall_fraction = _overall_fraction_for_chunk(chunk_idx, pct_fraction)
+                                    last_progress_value = max(last_progress_value, min(0.999, overall_fraction))
+                                else:
+                                    last_progress_value = max(last_progress_value, min(0.999, pct_fraction))
                             elif phase == "completed":
-                                last_progress_value = max(last_progress_value, completed_chunk_count / max(1, total_chunks_estimate))
+                                last_progress_value = max(last_progress_value, _overall_fraction_for_chunk(chunk_idx, 1.0))
                             else:
-                                last_progress_value = max(last_progress_value, max(0.0, (chunk_idx - 1) / max(1, total_chunks_estimate)))
+                                last_progress_value = max(last_progress_value, _overall_fraction_for_chunk(chunk_idx, 0.0))
                         if stage_match:
                             stage_key, stage_label = _normalize_stage(stage_match.group("stage"))
                             batch_current = int(stage_match.group("current"))
@@ -3398,7 +3503,7 @@ def build_seedvr2_callbacks(
 
                             chunk_fraction = _chunk_fraction_from_stage(stage_key, batch_fraction)
                             if total_chunks_estimate > 1:
-                                overall_fraction = (completed_chunk_count + chunk_fraction) / max(1, total_chunks_estimate)
+                                overall_fraction = _overall_fraction_for_chunk(active_chunk_idx, chunk_fraction)
                             else:
                                 overall_fraction = chunk_fraction
                             last_progress_value = max(last_progress_value, min(0.999, overall_fraction))
@@ -3408,18 +3513,50 @@ def build_seedvr2_callbacks(
                                 current = int(ratio_match.group(1))
                                 total = max(1, int(ratio_match.group(2)))
                                 if "chunk" in message_lc:
+                                    prev_total_chunks_estimate = total_chunks_estimate
                                     total_chunks_estimate = max(total_chunks_estimate, total)
+                                    if (
+                                        total_chunks_estimate > prev_total_chunks_estimate
+                                        and completed_chunk_count < total_chunks_estimate
+                                    ):
+                                        cap_chunk_idx = active_chunk_idx if active_chunk_idx > 0 else max(
+                                            1, completed_chunk_count + 1
+                                        )
+                                        conservative_cap = _overall_fraction_for_chunk(cap_chunk_idx, 0.999)
+                                        last_progress_value = min(last_progress_value, conservative_cap)
                                 if total_chunks_estimate > 1 and "chunk" in message_lc:
-                                    last_progress_value = max(last_progress_value, min(0.999, current / total))
+                                    if current <= 0:
+                                        overall_fraction = 0.0
+                                    else:
+                                        overall_fraction = _overall_fraction_for_chunk(current, 1.0)
+                                    last_progress_value = max(last_progress_value, min(0.999, overall_fraction))
                                 elif total_chunks_estimate <= 1:
                                     last_progress_value = max(last_progress_value, min(0.999, current / total))
                             elif pct_value is not None and any(
                                 tok in message_lc for tok in ("progress", "processing chunk", "completed chunk", "done")
                             ):
-                                last_progress_value = max(last_progress_value, min(0.999, pct_value / 100.0))
+                                pct_fraction = max(0.0, min(1.0, pct_value / 100.0))
+                                if total_chunks_estimate > 1:
+                                    inferred_active_chunk = active_chunk_idx if active_chunk_idx > 0 else max(
+                                        1, completed_chunk_count + 1
+                                    )
+                                    overall_fraction = _overall_fraction_for_chunk(inferred_active_chunk, pct_fraction)
+                                    last_progress_value = max(last_progress_value, min(0.999, overall_fraction))
+                                else:
+                                    last_progress_value = max(last_progress_value, min(0.999, pct_fraction))
+
+                        # User-facing "overall job" progress for multi-chunk runs should represent
+                        # completed chunks only (0% until first chunk fully completes).
+                        if total_chunks_estimate > 1:
+                            display_progress_value = max(
+                                0.0,
+                                min(1.0, completed_chunk_count / max(1, total_chunks_estimate)),
+                            )
+                        else:
+                            display_progress_value = max(0.0, min(0.999, last_progress_value))
 
                         if progress:
-                            progress(last_progress_value, desc=message[:100] if message else "Processing...")
+                            progress(display_progress_value, desc=message[:100] if message else "Processing...")
 
                         # Get chunk video paths and convert to thumbnails for gallery display
                         # gr.Gallery in Gradio 6.x doesn't display videos well, so we use thumbnails
@@ -3492,7 +3629,15 @@ def build_seedvr2_callbacks(
                         if (current_time - last_ui_update_time) < ui_update_throttle and not is_key_event:
                             continue
 
-                        percent_done = int(round(max(0.0, min(1.0, last_progress_value)) * 100.0))
+                        if total_chunks_estimate > 1:
+                            overall_fraction_for_text = max(
+                                0.0,
+                                min(1.0, completed_chunk_count / max(1, total_chunks_estimate)),
+                            )
+                        else:
+                            overall_fraction_for_text = max(0.0, min(1.0, last_progress_value))
+
+                        percent_done = int(overall_fraction_for_text * 100.0)
                         completed_shown = min(max(0, completed_chunk_count), total_chunks_estimate)
                         current_shown = active_chunk_idx if active_chunk_idx > 0 else max(1, completed_shown)
                         if total_chunks_estimate > 1:

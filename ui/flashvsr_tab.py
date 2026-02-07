@@ -731,12 +731,19 @@ def flashvsr_tab(
                     yield merge_payload_state(payload, live_state)
                 return
 
+            wait_notice_sent = False
             while not ticket.start_event.wait(timeout=0.5):
                 if ticket.cancel_event.is_set():
                     yield _queued_cancelled_output(live_state, ticket.job_id)
                     return
-                pos = queue_manager.waiting_position(ticket.job_id)
-                yield _queued_waiting_output(live_state, ticket.job_id, pos)
+                if not wait_notice_sent:
+                    try:
+                        pos = queue_manager.waiting_position(ticket.job_id)
+                        pos_text = max(1, int(pos)) if pos else "?"
+                        gr.Info(f"Queued: {ticket.job_id} (position {pos_text})")
+                    except Exception:
+                        pass
+                    wait_notice_sent = True
 
             if ticket.cancel_event.is_set() and not queue_manager.is_active(ticket.job_id):
                 yield _queued_cancelled_output(live_state, ticket.job_id)
