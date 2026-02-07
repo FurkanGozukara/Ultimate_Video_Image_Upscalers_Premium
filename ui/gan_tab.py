@@ -56,25 +56,25 @@ def gan_tab(
     # UNIVERSAL PRESET: Load from shared_state
     seed_controls = shared_state.value.get("seed_controls", {})
     gan_settings = seed_controls.get("gan_settings", {})
-    current_preset_name = seed_controls.get("current_preset_name")
     models_list = seed_controls.get("available_models", ["default"])
-    
+
     # Merge with defaults
     merged_defaults = defaults.copy()
     for key, value in gan_settings.items():
         if value is not None:
             merged_defaults[key] = value
-    
-    values = [merged_defaults[k] for k in GAN_ORDER]
-    
-    if current_preset_name:
-        def update_status(state):
-            existing = state["health_banner"]["text"]
-            msg = f"✅ GAN: Using universal preset '{current_preset_name}'"
-            state["health_banner"]["text"] = existing + "\n" + msg if existing else msg
-            return state
-        shared_state.value = update_status(shared_state.value)
 
+    values = [merged_defaults[k] for k in GAN_ORDER]
+
+    gan_model_choices = sorted(
+        {
+            str(model_name).strip()
+            for model_name in (models_list or [])
+            if str(model_name).strip().lower().endswith((".pth", ".safetensors"))
+        }
+    )
+    if not gan_model_choices:
+        gan_model_choices = service["model_scanner"]()
     # GPU availability check (parent-process safe: NO torch import)
     import platform
     cuda_available = False
@@ -171,7 +171,7 @@ def gan_tab(
                     with gr.Group():
                         gan_model = gr.Dropdown(
                             label="GAN Model",
-                            choices=service["model_scanner"](),
+                            choices=gan_model_choices,
                             value=values[4],
                             info="Pre-trained GAN models with fixed scale factors (2x, 4x, etc.). Models auto-detected from ./models (or legacy Image_Upscale_Models)."
                         )
@@ -1009,3 +1009,5 @@ def gan_tab(
         "preset_dropdown": preset_dropdown,
         "preset_status": preset_status,
     }
+
+

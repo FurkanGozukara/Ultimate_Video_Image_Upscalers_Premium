@@ -55,7 +55,6 @@ def flashvsr_tab(
     # UNIVERSAL PRESET: Load from shared_state
     seed_controls = shared_state.value.get("seed_controls", {})
     flashvsr_settings = seed_controls.get("flashvsr_settings", {})
-    current_preset_name = seed_controls.get("current_preset_name")
     models_list = seed_controls.get("available_models", ["default"])
     
     # Merge with defaults
@@ -65,15 +64,6 @@ def flashvsr_tab(
             merged_defaults[key] = value
     
     values = [merged_defaults[k] for k in FLASHVSR_ORDER]
-    
-    if current_preset_name:
-        def update_status(state):
-            existing = state["health_banner"]["text"]
-            msg = f"✅ FlashVSR+: Using universal preset '{current_preset_name}'"
-            state["health_banner"]["text"] = existing + "\n" + msg if existing else msg
-            return state
-        shared_state.value = update_status(shared_state.value)
-
     # GPU detection and warnings (parent-process safe: NO torch import)
     cuda_available = False
     cuda_count = 0
@@ -819,3 +809,4 @@ def flashvsr_tab(
         "preset_dropdown": preset_dropdown,
         "preset_status": preset_status,
     }
+

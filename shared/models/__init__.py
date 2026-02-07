@@ -3,10 +3,15 @@ Shared model discovery and metadata functions.
 """
 
 from pathlib import Path
-from typing import List
+from threading import Lock
+import time
+from typing import List, Tuple
 
 
 GAN_MODEL_EXTS = (".pth", ".safetensors")
+_GAN_SCAN_CACHE_TTL_SEC = 20.0
+_GAN_SCAN_CACHE_LOCK = Lock()
+_GAN_SCAN_CACHE: dict[str, tuple[float, Tuple[Tuple[str, float], ...], List[str]]] = {}
 
 
 def _iter_gan_model_dirs(base_dir: Path) -> List[Path]:
@@ -24,6 +29,17 @@ def _iter_gan_model_dirs(base_dir: Path) -> List[Path]:
     return dirs
 
 
+def _gan_dirs_fingerprint(model_dirs: List[Path]) -> Tuple[Tuple[str, float], ...]:
+    fingerprint: list[tuple[str, float]] = []
+    for model_dir in model_dirs:
+        try:
+            mtime = float(model_dir.stat().st_mtime)
+        except Exception:
+            mtime = 0.0
+        fingerprint.append((str(model_dir.resolve()), mtime))
+    return tuple(sorted(fingerprint))
+
+
 def scan_gan_models(base_dir: Path) -> List[str]:
     """
     Scan for GAN / image upscaler model weights.
@@ -34,8 +50,20 @@ def scan_gan_models(base_dir: Path) -> List[str]:
     Returns:
         Sorted list of model filenames
     """
+    model_dirs = _iter_gan_model_dirs(base_dir)
+    fingerprint = _gan_dirs_fingerprint(model_dirs)
+    cache_key = str(base_dir.resolve())
+    now = time.time()
+
+    with _GAN_SCAN_CACHE_LOCK:
+        cached = _GAN_SCAN_CACHE.get(cache_key)
+        if cached:
+            ts, cached_fingerprint, cached_models = cached
+            if (now - ts) < _GAN_SCAN_CACHE_TTL_SEC and cached_fingerprint == fingerprint:
+                return list(cached_models)
+
     choices: set[str] = set()
-    for models_dir in _iter_gan_model_dirs(base_dir):
+    for models_dir in model_dirs:
         try:
             for f in models_dir.iterdir():
                 if f.is_file() and f.suffix.lower() in GAN_MODEL_EXTS:
@@ -43,7 +71,10 @@ def scan_gan_models(base_dir: Path) -> List[str]:
         except Exception:
             # Ignore unreadable dirs; keep scanning others.
             continue
-    return sorted(choices)
+    result = sorted(choices)
+    with _GAN_SCAN_CACHE_LOCK:
+        _GAN_SCAN_CACHE[cache_key] = (now, fingerprint, result)
+    return result
 
 
 # Re-export model metadata functions for convenience
@@ -76,4 +107,3 @@ __all__ = [
     "get_rife_metadata",
     "rife_model_map"
 ]
-

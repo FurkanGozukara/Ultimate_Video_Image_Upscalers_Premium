@@ -1,5 +1,7 @@
 import os
 import sys
+import hashlib
+import json
 from pathlib import Path
 from typing import Any, Dict
 
@@ -607,12 +609,14 @@ def main():
         # inconsistent across Gradio versions/environments.
         oom_banner = gr.HTML(value="", visible=False)
         oom_dismiss_btn = gr.Button("Dismiss VRAM Alert", variant="secondary", size="sm", visible=False)
-        oom_timer = gr.Timer(value=0.5, active=True)
+        oom_timer = gr.Timer(value=2.0, active=True)
+        health_sync_signature = gr.State(value="")
+        oom_sync_signature = gr.State(value="")
         gr.Markdown(f"# {APP_TITLE}")
 
         # Global settings tab (rendered LAST for a cleaner workflow)
         def render_global_settings_tab():
-            with gr.Tab("Global Settings"):
+            with gr.Tab("Global Settings", render_children=True):
                 gr.Markdown("### 📁 Output & Temp Directories")
                 with gr.Row():
                     output_dir_box = gr.Textbox(
@@ -1004,10 +1008,23 @@ def main():
         # - The load button updates ALL tabs in shared_state.
         # - Each tab refreshes its UI values when the user selects the tab.
         # ------------------------------------------------------------------ #
+        def _sync_signature(payload: Dict[str, Any]) -> str:
+            try:
+                blob = json.dumps(
+                    payload,
+                    sort_keys=True,
+                    ensure_ascii=True,
+                    default=str,
+                    separators=(",", ":"),
+                )
+            except Exception:
+                blob = str(payload)
+            return hashlib.sha1(blob.encode("utf-8")).hexdigest()
+
         def _make_tab_sync(tab_name: str):
             tab_defaults = sync_defaults.get(tab_name, {})
 
-            def _sync(state: Dict[str, Any]):
+            def _sync(state: Dict[str, Any], previous_signature: str = ""):
                 seed_controls = (state or {}).get("seed_controls", {}) if isinstance(state, dict) else {}
                 tab_settings = seed_controls.get(f"{tab_name}_settings", {}) if isinstance(seed_controls, dict) else {}
                 tab_settings = tab_settings if isinstance(tab_settings, dict) else {}
@@ -1018,6 +1035,19 @@ def main():
                         tab_settings = dict(tab_settings)
                         tab_settings["chunk_overlap"] = 0.0
 
+                current = seed_controls.get("current_preset_name") if isinstance(seed_controls, dict) else None
+                presets = preset_manager.list_universal_presets()
+                signature = _sync_signature(
+                    {
+                        "tab": tab_name,
+                        "current_preset_name": current,
+                        "tab_settings": tab_settings,
+                        "presets": presets,
+                    }
+                )
+                if signature == str(previous_signature or ""):
+                    return gr.skip()
+
                 values = dict_to_values(tab_name, tab_settings, tab_defaults)
                 # Dropdown-safe fallbacks for historical presets/state corruption.
                 if tab_name == "rife" and len(values) > 5 and not str(values[5] or "").strip():
@@ -1025,17 +1055,24 @@ def main():
                 if tab_name == "output" and len(values) > 17 and not str(values[17] or "").strip():
                     values[17] = get_rife_default_model()
 
-                current = seed_controls.get("current_preset_name") if isinstance(seed_controls, dict) else None
-                presets = preset_manager.list_universal_presets()
                 selected = current if current in presets else (presets[-1] if presets else None)
                 dropdown_upd = gr.update(choices=presets, value=selected)
                 status_text = f"✅ Synced from universal preset '{selected}'" if selected else "ℹ️ Synced from shared state"
-                return (*values, dropdown_upd, gr.update(value=status_text))
+                return (*values, dropdown_upd, gr.update(value=status_text), signature)
 
             return _sync
 
+        tab_sync_seedvr2 = gr.State(value="")
+        tab_sync_resolution = gr.State(value="")
+        tab_sync_output = gr.State(value="")
+        tab_sync_face = gr.State(value="")
+        tab_sync_rife = gr.State(value="")
+        tab_sync_gan = gr.State(value="")
+        tab_sync_flashvsr = gr.State(value="")
+        seedvr2_auto_res_sync = gr.State(value="")
+
         # Self-contained tabs following SECourses pattern
-        with gr.Tab("🎬 SeedVR2 (Video/Image)") as tab_seedvr2:
+        with gr.Tab("🎬 SeedVR2 (Video/Image)", render_children=True) as tab_seedvr2:
             seedvr2_ui = seedvr2_tab(
                 preset_manager=preset_manager,
                 runner=runner,
@@ -1048,24 +1085,39 @@ def main():
             )
         seedvr2_tab_select_evt = tab_seedvr2.select(
             fn=_make_tab_sync("seedvr2"),
-            inputs=[shared_state],
-            outputs=seedvr2_ui["inputs_list"] + [seedvr2_ui["preset_dropdown"], seedvr2_ui["preset_status"]],
+            inputs=[shared_state, tab_sync_seedvr2],
+            outputs=seedvr2_ui["inputs_list"] + [seedvr2_ui["preset_dropdown"], seedvr2_ui["preset_status"], tab_sync_seedvr2],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
         )
         # Ensure sizing panel (including Output FPS + Global RIFE forecast) is refreshed
         # when navigating back to SeedVR2 after changing Output-tab settings.
+        def _refresh_seedvr2_auto_res_if_needed(state: Dict[str, Any], previous_signature: str = ""):
+            seed_controls = (state or {}).get("seed_controls", {}) if isinstance(state, dict) else {}
+            refresh_signature = _sync_signature(
+                {
+                    "last_input_path": seed_controls.get("last_input_path"),
+                    "upscale_factor_val": seed_controls.get("upscale_factor_val"),
+                    "max_resolution_val": seed_controls.get("max_resolution_val"),
+                    "resolution_settings": seed_controls.get("resolution_settings", {}),
+                    "output_settings": seed_controls.get("output_settings", {}),
+                }
+            )
+            if refresh_signature == str(previous_signature or ""):
+                return gr.skip(), previous_signature
+            return seedvr2_ui["refresh_auto_res"](state), refresh_signature
+
         seedvr2_tab_select_evt.then(
-            fn=seedvr2_ui["refresh_auto_res"],
-            inputs=[shared_state],
-            outputs=[seedvr2_ui["auto_res_msg"]],
+            fn=_refresh_seedvr2_auto_res_if_needed,
+            inputs=[shared_state, seedvr2_auto_res_sync],
+            outputs=[seedvr2_ui["auto_res_msg"], seedvr2_auto_res_sync],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
         )
 
-        with gr.Tab("📐 Resolution & Scene Split") as tab_resolution:
+        with gr.Tab("📐 Resolution & Scene Split", render_children=True) as tab_resolution:
             resolution_ui = resolution_tab(
                 preset_manager=preset_manager,
                 shared_state=shared_state,
@@ -1073,14 +1125,14 @@ def main():
             )
         tab_resolution.select(
             fn=_make_tab_sync("resolution"),
-            inputs=[shared_state],
-            outputs=resolution_ui["inputs_list"] + [resolution_ui["preset_dropdown"], resolution_ui["preset_status"]],
+            inputs=[shared_state, tab_sync_resolution],
+            outputs=resolution_ui["inputs_list"] + [resolution_ui["preset_dropdown"], resolution_ui["preset_status"], tab_sync_resolution],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
         )
 
-        with gr.Tab("🎭 Output & Comparison") as tab_output:
+        with gr.Tab("🎭 Output & Comparison", render_children=True) as tab_output:
             output_ui = output_tab(
                 preset_manager=preset_manager,
                 shared_state=shared_state,
@@ -1089,14 +1141,14 @@ def main():
             )
         tab_output.select(
             fn=_make_tab_sync("output"),
-            inputs=[shared_state],
-            outputs=output_ui["inputs_list"] + [output_ui["preset_dropdown"], output_ui["preset_status"]],
+            inputs=[shared_state, tab_sync_output],
+            outputs=output_ui["inputs_list"] + [output_ui["preset_dropdown"], output_ui["preset_status"], tab_sync_output],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
         )
 
-        with gr.Tab("👤 Face Restoration") as tab_face:
+        with gr.Tab("👤 Face Restoration", render_children=True) as tab_face:
             face_ui = face_tab(
                 preset_manager=preset_manager,
                 global_settings=global_settings,
@@ -1105,14 +1157,14 @@ def main():
             )
         tab_face.select(
             fn=_make_tab_sync("face"),
-            inputs=[shared_state],
-            outputs=face_ui["inputs_list"] + [face_ui["preset_dropdown"], face_ui["preset_status"]],
+            inputs=[shared_state, tab_sync_face],
+            outputs=face_ui["inputs_list"] + [face_ui["preset_dropdown"], face_ui["preset_status"], tab_sync_face],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
         )
 
-        with gr.Tab("⏱️ RIFE / FPS / Edit Videos") as tab_rife:
+        with gr.Tab("⏱️ RIFE / FPS / Edit Videos", render_children=True) as tab_rife:
             rife_ui = rife_tab(
                 preset_manager=preset_manager,
                 runner=runner,
@@ -1125,14 +1177,14 @@ def main():
             )
         tab_rife.select(
             fn=_make_tab_sync("rife"),
-            inputs=[shared_state],
-            outputs=rife_ui["inputs_list"] + [rife_ui["preset_dropdown"], rife_ui["preset_status"]],
+            inputs=[shared_state, tab_sync_rife],
+            outputs=rife_ui["inputs_list"] + [rife_ui["preset_dropdown"], rife_ui["preset_status"], tab_sync_rife],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
         )
 
-        with gr.Tab("🖼️ Image-Based (GAN)") as tab_gan:
+        with gr.Tab("🖼️ Image-Based (GAN)", render_children=True) as tab_gan:
             gan_ui = gan_tab(
                 preset_manager=preset_manager,
                 runner=runner,
@@ -1145,14 +1197,14 @@ def main():
             )
         tab_gan.select(
             fn=_make_tab_sync("gan"),
-            inputs=[shared_state],
-            outputs=gan_ui["inputs_list"] + [gan_ui["preset_dropdown"], gan_ui["preset_status"]],
+            inputs=[shared_state, tab_sync_gan],
+            outputs=gan_ui["inputs_list"] + [gan_ui["preset_dropdown"], gan_ui["preset_status"], tab_sync_gan],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
         )
 
-        with gr.Tab("⚡ FlashVSR+ (Real-Time Diffusion)") as tab_flashvsr:
+        with gr.Tab("⚡ FlashVSR+ (Real-Time Diffusion)", render_children=True) as tab_flashvsr:
             flashvsr_ui = flashvsr_tab(
                 preset_manager=preset_manager,
                 runner=runner,
@@ -1165,8 +1217,8 @@ def main():
             )
         tab_flashvsr.select(
             fn=_make_tab_sync("flashvsr"),
-            inputs=[shared_state],
-            outputs=flashvsr_ui["inputs_list"] + [flashvsr_ui["preset_dropdown"], flashvsr_ui["preset_status"]],
+            inputs=[shared_state, tab_sync_flashvsr],
+            outputs=flashvsr_ui["inputs_list"] + [flashvsr_ui["preset_dropdown"], flashvsr_ui["preset_status"], tab_sync_flashvsr],
             queue=False,
             show_progress="hidden",
             trigger_mode="always_last",
@@ -1175,7 +1227,7 @@ def main():
         with gr.Tab("Queue (0)", render_children=True) as tab_queue:
             queue_tab(tab_queue)
 
-        with gr.Tab("🏥 Health Check"):
+        with gr.Tab("🏥 Health Check", render_children=True):
             health_tab(
                 global_settings=global_settings,
                 shared_state=shared_state,
@@ -1187,17 +1239,23 @@ def main():
         render_global_settings_tab()
 
         # Update health banner on load and changes
-        def update_health_banner(state):
+        def update_health_banner(state, previous_signature: str = ""):
             """Update health banner with current state"""
             health_text = state.get("health_banner", {}).get("text", "System ready")
-            return gr.update(value=f'<div class="health-banner">{health_text}</div>')
+            signature = _sync_signature({"health_text": health_text})
+            if signature == str(previous_signature or ""):
+                return gr.skip()
+            return gr.update(value=f'<div class="health-banner">{health_text}</div>'), signature
 
-        def update_oom_banner(state):
+        def update_oom_banner(state, previous_signature: str = ""):
             """Update global VRAM OOM banner."""
             info = (state or {}).get("alerts", {}).get("oom", {}) if isinstance(state, dict) else {}
             html = info.get("html", "") if isinstance(info, dict) else ""
             visible = bool(isinstance(info, dict) and info.get("visible") and html)
-            return gr.update(value=html or "", visible=visible), gr.update(visible=visible)
+            signature = _sync_signature({"visible": visible, "html": html if visible else ""})
+            if signature == str(previous_signature or ""):
+                return gr.skip()
+            return gr.update(value=html or "", visible=visible), gr.update(visible=visible), signature
 
         def dismiss_oom(state):
             """Clear VRAM OOM banner (user dismiss)."""
@@ -1209,15 +1267,35 @@ def main():
             return state
 
         # Update on load
-        demo.load(fn=update_health_banner, inputs=shared_state, outputs=health_banner)
-        demo.load(fn=update_oom_banner, inputs=shared_state, outputs=[oom_banner, oom_dismiss_btn])
+        demo.load(
+            fn=update_health_banner,
+            inputs=[shared_state, health_sync_signature],
+            outputs=[health_banner, health_sync_signature],
+        )
+        demo.load(
+            fn=update_oom_banner,
+            inputs=[shared_state, oom_sync_signature],
+            outputs=[oom_banner, oom_dismiss_btn, oom_sync_signature],
+        )
         
         # Update when shared state changes (for dynamic updates from tabs)
-        shared_state.change(fn=update_health_banner, inputs=shared_state, outputs=health_banner)
-        shared_state.change(fn=update_oom_banner, inputs=shared_state, outputs=[oom_banner, oom_dismiss_btn])
+        shared_state.change(
+            fn=update_health_banner,
+            inputs=[shared_state, health_sync_signature],
+            outputs=[health_banner, health_sync_signature],
+        )
+        shared_state.change(
+            fn=update_oom_banner,
+            inputs=[shared_state, oom_sync_signature],
+            outputs=[oom_banner, oom_dismiss_btn, oom_sync_signature],
+        )
 
         # Polling fallback (most reliable): refresh OOM banner visibility periodically
-        oom_timer.tick(fn=update_oom_banner, inputs=shared_state, outputs=[oom_banner, oom_dismiss_btn])
+        oom_timer.tick(
+            fn=update_oom_banner,
+            inputs=[shared_state, oom_sync_signature],
+            outputs=[oom_banner, oom_dismiss_btn, oom_sync_signature],
+        )
 
         # Allow user to dismiss the banner without restarting
         oom_dismiss_btn.click(fn=dismiss_oom, inputs=shared_state, outputs=shared_state)

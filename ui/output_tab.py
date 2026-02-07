@@ -42,19 +42,27 @@ def output_tab(preset_manager, shared_state: gr.State, base_dir: Path, global_se
     Handles output format and comparison settings shared across ALL upscaler models.
     """
 
-    # Get available models from ALL pipelines (SeedVR2, GAN, FlashVSR+, RIFE)
-    seedvr2_models = get_seedvr2_model_names()
-    gan_models = scan_gan_models(base_dir)
-    flashvsr_models = get_flashvsr_model_names()
-    rife_models = get_rife_model_names(base_dir)
-    
-    # Combine and deduplicate all models
-    combined_models = sorted(list({
-        *seedvr2_models,
-        *gan_models,
-        *flashvsr_models,
-        *rife_models
-    }))
+    seed_controls = shared_state.value.get("seed_controls", {})
+    shared_models = seed_controls.get("available_models", [])
+    if not isinstance(shared_models, list):
+        shared_models = []
+    combined_models = sorted(
+        {str(model_name).strip() for model_name in (shared_models or []) if str(model_name).strip()}
+    )
+    if not combined_models:
+        # Fallback for legacy state/migrations: discover model lists directly.
+        seedvr2_models = get_seedvr2_model_names()
+        gan_models = scan_gan_models(base_dir)
+        flashvsr_models = get_flashvsr_model_names()
+        rife_models = get_rife_model_names(base_dir)
+        combined_models = sorted(list({
+            *seedvr2_models,
+            *gan_models,
+            *flashvsr_models,
+            *rife_models
+        }))
+    else:
+        rife_models = get_rife_model_names(base_dir)
 
     # Build service callbacks with global_settings for pinned reference persistence
     service = build_output_callbacks(preset_manager, shared_state, combined_models, global_settings)
@@ -65,7 +73,6 @@ def output_tab(preset_manager, shared_state: gr.State, base_dir: Path, global_se
     # UNIVERSAL PRESET: Load from shared_state
     seed_controls = shared_state.value.get("seed_controls", {})
     output_settings = seed_controls.get("output_settings", {})
-    current_preset_name = seed_controls.get("current_preset_name")
     models_list = seed_controls.get("available_models", combined_models)
     
     # Merge with defaults
@@ -75,15 +82,6 @@ def output_tab(preset_manager, shared_state: gr.State, base_dir: Path, global_se
             merged_defaults[key] = value
     
     values = [merged_defaults[k] for k in OUTPUT_ORDER]
-    
-    if current_preset_name:
-        def update_status(state):
-            existing = state["health_banner"]["text"]
-            msg = f"✅ Output: Using universal preset '{current_preset_name}'"
-            state["health_banner"]["text"] = existing + "\n" + msg if existing else msg
-            return state
-        shared_state.value = update_status(shared_state.value)
-
     # Layout
     gr.Markdown("### 🎭 Output & Comparison Settings")
     gr.Markdown("*Configure output formats, FPS handling, and comparison display options shared across all upscaler models*")
@@ -741,3 +739,4 @@ def output_tab(preset_manager, shared_state: gr.State, base_dir: Path, global_se
         "preset_dropdown": preset_dropdown,
         "preset_status": preset_status,
     }
+

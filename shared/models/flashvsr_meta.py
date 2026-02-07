@@ -136,6 +136,10 @@ def _get_flashvsr_models() -> List[FlashVSRModel]:
     return models
 
 
+_FLASHVSR_MODELS = _get_flashvsr_models()
+_FLASHVSR_MODEL_MAP = {m.name: m for m in _FLASHVSR_MODELS}
+
+
 def get_flashvsr_model_names() -> List[str]:
     """
     Get available FlashVSR+ model identifiers.
@@ -143,7 +147,7 @@ def get_flashvsr_model_names() -> List[str]:
     Returns:
         List of model identifier strings (e.g., "v10_tiny_2x", "v11_full_4x")
     """
-    return [m.name for m in _get_flashvsr_models()]
+    return [m.name for m in _FLASHVSR_MODELS]
 
 
 def get_flashvsr_default_model() -> str:
@@ -161,11 +165,10 @@ def get_flashvsr_metadata(model_name: str) -> Optional[FlashVSRModel]:
     Returns:
         FlashVSRModel metadata or None if not found
     """
-    models_map = {m.name: m for m in _get_flashvsr_models()}
-    return models_map.get(model_name)
+    return _FLASHVSR_MODEL_MAP.get(model_name)
 
 
 def flashvsr_model_map() -> Dict[str, FlashVSRModel]:
     """Get mapping of model names to metadata."""
-    return {m.name: m for m in _get_flashvsr_models()}
+    return dict(_FLASHVSR_MODEL_MAP)
 

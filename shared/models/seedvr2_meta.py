@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 from typing import Dict, List
+from threading import Lock
+import time
 
 from pathlib import Path
 
@@ -11,6 +13,9 @@ DEFAULT_ATTENTION = "flash_attn"  # Preferred default, runtime will fall back to
 
 # Local scan will look for common weight extensions inside ./models/seedvr2 (and siblings).
 MODEL_EXTS = {".safetensors", ".gguf"}
+_SEED_SCAN_CACHE_TTL_SEC = 20.0
+_SEED_SCAN_CACHE_LOCK = Lock()
+_SEED_SCAN_CACHE: tuple[float, tuple[tuple[str, float], ...], List[str]] = (0.0, tuple(), [])
 
 
 @dataclass
@@ -134,6 +139,9 @@ def _built_ins() -> List[SeedVR2Model]:
     ]
 
 
+_SEED_BUILT_INS = _built_ins()
+
+
 def _scan_local_weights() -> List[str]:
     """
     Discover locally downloaded SeedVR2 weights to keep dropdowns in sync with the filesystem.
@@ -142,6 +150,7 @@ def _scan_local_weights() -> List[str]:
     - ./models/SEEDVR2 (common shared models folder)
     - ./models/SeedVR2 / ./models/seedvr2 (legacy/case variants)
     """
+    global _SEED_SCAN_CACHE
     try:
         root = Path(__file__).resolve().parents[2]
         candidates = [
@@ -153,6 +162,20 @@ def _scan_local_weights() -> List[str]:
             root / "models" / "seedvr2",
             root / "models" / "SeedVR2",
         ]
+        fingerprint: list[tuple[str, float]] = []
+        for candidate in candidates:
+            try:
+                if candidate.exists():
+                    fingerprint.append((str(candidate.resolve()), float(candidate.stat().st_mtime)))
+            except Exception:
+                continue
+        fingerprint_key = tuple(sorted(fingerprint))
+        now = time.time()
+        with _SEED_SCAN_CACHE_LOCK:
+            ts, cached_fingerprint, cached_models = _SEED_SCAN_CACHE
+            if (now - ts) < _SEED_SCAN_CACHE_TTL_SEC and cached_fingerprint == fingerprint_key:
+                return list(cached_models)
+
         found: List[str] = []
         for base in candidates:
             if not base.exists():
@@ -160,14 +183,17 @@ def _scan_local_weights() -> List[str]:
             for f in base.iterdir():
                 if f.is_file() and f.suffix.lower() in MODEL_EXTS:
                     found.append(f.name)
-        return sorted(list({*found}))
+        result = sorted(list({*found}))
+        with _SEED_SCAN_CACHE_LOCK:
+            _SEED_SCAN_CACHE = (now, fingerprint_key, result)
+        return result
     except Exception:
         return []
 
 
 def get_seedvr2_models() -> List[SeedVR2Model]:
     disk = _scan_local_weights()
-    built = _built_ins()
+    built = _SEED_BUILT_INS
     # Add disk-only models with conservative defaults
     known_names = {m.name for m in built}
     extras = [
@@ -204,5 +230,3 @@ def get_seedvr2_model_names() -> List[str]:
 
 def model_meta_map() -> Dict[str, SeedVR2Model]:
     return {m.name: m for m in get_seedvr2_models()}
-
-

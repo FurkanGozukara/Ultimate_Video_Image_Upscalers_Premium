@@ -9,6 +9,8 @@ import gradio as gr
 from pathlib import Path
 from typing import Dict, Any, List
 import copy
+import threading
+import time
 
 from shared.services.seedvr2_service import (
     seedvr2_defaults, SEEDVR2_ORDER, build_seedvr2_callbacks
@@ -59,7 +61,6 @@ def seedvr2_tab(
     # =========================================================================
     seed_controls = shared_state.value.get("seed_controls", {})
     seedvr2_settings = seed_controls.get("seedvr2_settings", {})
-    current_preset_name = seed_controls.get("current_preset_name")
     models_list = seed_controls.get("available_models", ["default"])
     
     # Merge with defaults to ensure all keys exist
@@ -78,15 +79,6 @@ def seedvr2_tab(
     
     values = [merged_defaults[k] for k in SEEDVR2_ORDER]
     
-    # Log preset status
-    if current_preset_name:
-        def update_status(state):
-            existing = state["health_banner"]["text"]
-            msg = f" SeedVR2: Using universal preset '{current_preset_name}'"
-            state["health_banner"]["text"] = existing + "\n" + msg if existing else msg
-            return state
-        shared_state.value = update_status(shared_state.value)
-
     # Build service callbacks
     service = build_seedvr2_callbacks(
         preset_manager, runner, run_logger, global_settings,
@@ -215,7 +207,15 @@ def seedvr2_tab(
 
             # Core processing parameters
             # SeedVR2 Model selection (placed just above Batch Size)
-            available_models = get_seedvr2_model_names()
+            available_models = sorted(
+                {
+                    str(model_name).strip()
+                    for model_name in (models_list or [])
+                    if str(model_name).strip().lower().startswith("seedvr2_")
+                }
+            )
+            if not available_models:
+                available_models = get_seedvr2_model_names()
             
             # Ensure we always have at least one model choice (fallback to placeholder)
             if not available_models:
@@ -1043,7 +1043,7 @@ def seedvr2_tab(
     # Wire up all the event handlers
 
     # Input handling with sizing info updates (Upscale-x)
-    def _processing_banner_html(state) -> str:
+    def _processing_banner_html(state, progress_pct: int | None = None, progress_note: str = "") -> str:
         seed_controls = (state or {}).get("seed_controls", {}) if isinstance(state, dict) else {}
         auto_chunk = bool(seed_controls.get("auto_chunk", True))
         auto_detect_scenes = bool(seed_controls.get("auto_detect_scenes", True))
@@ -1058,6 +1058,12 @@ def seedvr2_tab(
             title = "Analyzing input"
             sub = "Reading media metadata and calculating target sizing."
 
+        if progress_pct is not None:
+            safe_pct = max(0, min(100, int(progress_pct)))
+            title = f"{title} ({safe_pct}%)"
+            if progress_note:
+                sub = f"{sub}<br>{progress_note}"
+
         return (
             '<div class="processing-banner">'
             '<div class="processing-spinner"></div>'
@@ -1066,6 +1072,65 @@ def seedvr2_tab(
             f'<div class="processing-sub">{sub}</div>'
             "</div></div>"
         )
+
+    def _analysis_progress_note(scene_mode: bool, pct: int) -> str:
+        safe_pct = max(0, min(100, int(pct)))
+        if safe_pct >= 100:
+            return "Finalizing analysis report..."
+        if scene_mode:
+            if safe_pct < 20:
+                return "Reading media metadata..."
+            if safe_pct < 45:
+                return "Calculating target resize plan..."
+            if safe_pct < 70:
+                return "Probing duration/FPS/frame stats..."
+            return "Running scene detection..."
+        if safe_pct < 35:
+            return "Reading media metadata..."
+        if safe_pct < 75:
+            return "Calculating target resize plan..."
+        return "Building summary cards..."
+
+    def _iter_auto_res_progress(input_value: str, state: Dict[str, Any]):
+        result_box: Dict[str, Any] = {}
+        error_box: Dict[str, Exception] = {}
+
+        seed_controls = (state or {}).get("seed_controls", {}) if isinstance(state, dict) else {}
+        scene_mode = bool(seed_controls.get("auto_chunk", True)) and bool(seed_controls.get("auto_detect_scenes", True))
+        cap_pct = 96 if scene_mode else 92
+        speed = 5.0 if scene_mode else 12.0  # points/sec while waiting for synchronous analysis.
+        poll_sec = 0.12
+
+        def _worker():
+            try:
+                result_box["value"] = service["auto_res_on_input"](input_value, state)
+            except Exception as exc:
+                error_box["value"] = exc
+
+        worker = threading.Thread(target=_worker, daemon=True)
+        worker.start()
+
+        started = time.monotonic()
+        last_pct = -1
+
+        while worker.is_alive():
+            elapsed = max(0.0, time.monotonic() - started)
+            pct = int(min(cap_pct, elapsed * speed))
+            if pct != last_pct:
+                last_pct = pct
+                yield ("progress", pct, _analysis_progress_note(scene_mode, pct))
+            time.sleep(poll_sec)
+
+        worker.join()
+
+        if "value" in error_box:
+            raise error_box["value"]
+
+        if last_pct < 100:
+            yield ("progress", 100, _analysis_progress_note(scene_mode, 100))
+
+        calc_msg, updated_state = result_box.get("value", (gr.update(value="Analysis failed."), state))
+        yield ("result", calc_msg, updated_state)
 
     def cache_path_value(val, scale_x, max_res_val, pre_down, state):
         """Cache input path and refresh sizing info panel."""
@@ -1089,15 +1154,33 @@ def seedvr2_tab(
         state["seed_controls"]["last_input_path"] = val if val else ""
         if val and str(val).strip():
             # Show an immediate "working" banner so large files don't feel frozen.
-            yield gr.update(visible=False), state, gr.update(value=_processing_banner_html(state), visible=True)
+            seed_controls = (state or {}).get("seed_controls", {}) if isinstance(state, dict) else {}
+            scene_mode = bool(seed_controls.get("auto_chunk", True)) and bool(seed_controls.get("auto_detect_scenes", True))
+            yield (
+                gr.update(visible=False),
+                gr.skip(),
+                gr.update(value=_processing_banner_html(state, 0, _analysis_progress_note(scene_mode, 0)), visible=True),
+            )
             try:
-                calc_msg, updated_state = service["auto_res_on_input"](val, state)
-                if isinstance(calc_msg, dict):
-                    calc_msg["visible"] = True
-                else:
-                    calc_msg = gr.update(value=str(calc_msg), visible=True)
-                yield gr.update(visible=False), updated_state, calc_msg
-                return
+                for event_type, payload_a, payload_b in _iter_auto_res_progress(val, state):
+                    if event_type == "progress":
+                        pct = int(payload_a)
+                        note = str(payload_b or "")
+                        yield (
+                            gr.update(visible=False),
+                            gr.skip(),
+                            gr.update(value=_processing_banner_html(state, pct, note), visible=True),
+                        )
+                        continue
+
+                    calc_msg = payload_a
+                    updated_state = payload_b
+                    if isinstance(calc_msg, dict):
+                        calc_msg["visible"] = True
+                    else:
+                        calc_msg = gr.update(value=str(calc_msg), visible=True)
+                    yield gr.update(visible=False), updated_state, calc_msg
+                    return
             except Exception as e:
                 yield (
                     gr.update(value=f" Input cached (info error: {str(e)[:80]})", visible=True),
@@ -1131,15 +1214,35 @@ def seedvr2_tab(
         state["seed_controls"]["last_input_path"] = val if val else ""
         if val:
             # Show an immediate "working" banner so large files don't feel frozen.
-            yield val or "", gr.update(visible=False), state, gr.update(value=_processing_banner_html(state), visible=True)
+            seed_controls = (state or {}).get("seed_controls", {}) if isinstance(state, dict) else {}
+            scene_mode = bool(seed_controls.get("auto_chunk", True)) and bool(seed_controls.get("auto_detect_scenes", True))
+            yield (
+                val or "",
+                gr.update(visible=False),
+                gr.skip(),
+                gr.update(value=_processing_banner_html(state, 0, _analysis_progress_note(scene_mode, 0)), visible=True),
+            )
             try:
-                calc_msg, updated_state = service["auto_res_on_input"](val, state)
-                if isinstance(calc_msg, dict):
-                    calc_msg["visible"] = True
-                else:
-                    calc_msg = gr.update(value=str(calc_msg), visible=True)
-                yield val or "", gr.update(visible=False), updated_state, calc_msg
-                return
+                for event_type, payload_a, payload_b in _iter_auto_res_progress(val, state):
+                    if event_type == "progress":
+                        pct = int(payload_a)
+                        note = str(payload_b or "")
+                        yield (
+                            val or "",
+                            gr.update(visible=False),
+                            gr.skip(),
+                            gr.update(value=_processing_banner_html(state, pct, note), visible=True),
+                        )
+                        continue
+
+                    calc_msg = payload_a
+                    updated_state = payload_b
+                    if isinstance(calc_msg, dict):
+                        calc_msg["visible"] = True
+                    else:
+                        calc_msg = gr.update(value=str(calc_msg), visible=True)
+                    yield val or "", gr.update(visible=False), updated_state, calc_msg
+                    return
             except Exception as e:
                 yield (
                     val or "",
@@ -2122,3 +2225,4 @@ def seedvr2_tab(
         "auto_res_msg": auto_res_msg,
         "refresh_auto_res": refresh_auto_res_from_state,
     }
+

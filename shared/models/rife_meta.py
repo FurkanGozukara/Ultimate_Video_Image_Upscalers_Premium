@@ -5,7 +5,14 @@ Provides comprehensive model metadata with VRAM, compile, and multi-GPU constrai
 
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
+import time
 from typing import Dict, List, Optional
+
+
+_RIFE_DISCOVERY_CACHE_TTL_SEC = 20.0
+_RIFE_DISCOVERY_CACHE_LOCK = Lock()
+_RIFE_DISCOVERY_CACHE: dict[str, tuple[float, tuple[tuple[str, float], ...], List[str]]] = {}
 
 
 @dataclass
@@ -159,6 +166,11 @@ def _get_rife_models() -> List[RifeModel]:
     return models
 
 
+_RIFE_KNOWN_MODELS = _get_rife_models()
+_RIFE_MODEL_MAP = {m.name: m for m in _RIFE_KNOWN_MODELS}
+_RIFE_MODEL_MAP_LOWER = {m.name.lower(): m for m in _RIFE_KNOWN_MODELS}
+
+
 def _resolve_model_bundle_dir(model_dir: Path) -> Optional[Path]:
     """
     Resolve a model bundle directory that contains `flownet.pkl`.
@@ -185,9 +197,27 @@ def _discover_rife_models_from_layout(base_dir: Path) -> List[str]:
     - RIFE/models/<model_name>/...
     - RIFE/train_log/<model_name>/...
     """
-    rife_root = Path(base_dir) / "RIFE"
+    base_path = Path(base_dir).resolve()
+    rife_root = base_path / "RIFE"
     models_dir = rife_root / "models"
     train_log_dir = rife_root / "train_log"
+    fingerprint: list[tuple[str, float]] = []
+    for scan_dir in (models_dir, train_log_dir):
+        try:
+            if scan_dir.exists():
+                fingerprint.append((str(scan_dir), float(scan_dir.stat().st_mtime)))
+        except Exception:
+            continue
+    cache_key = str(base_path)
+    fingerprint_key = tuple(sorted(fingerprint))
+    now = time.time()
+    with _RIFE_DISCOVERY_CACHE_LOCK:
+        cached = _RIFE_DISCOVERY_CACHE.get(cache_key)
+        if cached:
+            ts, cached_fingerprint, cached_models = cached
+            if (now - ts) < _RIFE_DISCOVERY_CACHE_TTL_SEC and cached_fingerprint == fingerprint_key:
+                return list(cached_models)
+
     discovered_models: set[str] = set()
     discovered_train_log: set[str] = set()
 
@@ -202,7 +232,10 @@ def _discover_rife_models_from_layout(base_dir: Path) -> List[str]:
 
     # If models/ has valid bundles, use it as source-of-truth for dropdowns.
     if discovered_models:
-        return sorted(discovered_models)
+        result = sorted(discovered_models)
+        with _RIFE_DISCOVERY_CACHE_LOCK:
+            _RIFE_DISCOVERY_CACHE[cache_key] = (now, fingerprint_key, result)
+        return result
 
     # Fallback layout: RIFE/train_log/<name>/...
     if train_log_dir.exists() and train_log_dir.is_dir():
@@ -214,7 +247,10 @@ def _discover_rife_models_from_layout(base_dir: Path) -> List[str]:
                 discovered_train_log.add(item.name)
 
     # Intentionally do NOT expose legacy train_log root (no folder) as a selectable model.
-    return sorted(discovered_train_log)
+    result = sorted(discovered_train_log)
+    with _RIFE_DISCOVERY_CACHE_LOCK:
+        _RIFE_DISCOVERY_CACHE[cache_key] = (now, fingerprint_key, result)
+    return result
 
 
 def get_rife_model_names(base_dir: Path = None) -> List[str]:
@@ -250,8 +286,8 @@ def get_rife_metadata(model_name: str) -> Optional[RifeModel]:
     Returns:
         RifeModel metadata or default metadata for unknown models
     """
-    models_map = {m.name: m for m in _get_rife_models()}
-    models_map_l = {m.name.lower(): m for m in _get_rife_models()}
+    models_map = _RIFE_MODEL_MAP
+    models_map_l = _RIFE_MODEL_MAP_LOWER
     text = str(model_name or "").strip()
     text_l = text.lower()
 
@@ -293,5 +329,5 @@ def get_rife_metadata(model_name: str) -> Optional[RifeModel]:
 
 def rife_model_map() -> Dict[str, RifeModel]:
     """Get mapping of model names to metadata."""
-    return {m.name: m for m in _get_rife_models()}
+    return dict(_RIFE_MODEL_MAP)
 

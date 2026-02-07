@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -45,6 +46,9 @@ class PresetManager:
     def __init__(self, base_dir: Path):
         self.base_dir = Path(base_dir)
         self.base_dir.mkdir(parents=True, exist_ok=True)
+        self._universal_presets_cache_ts = 0.0
+        self._universal_presets_cache_dir_mtime = 0.0
+        self._universal_presets_cache: List[str] = []
         # Auto-migrate old preset structure on first load
         self._migrate_old_preset_structure()
 
@@ -659,6 +663,11 @@ class PresetManager:
     def _last_used_preset_path(self) -> Path:
         """Get path for the last used preset tracker file"""
         return self.base_dir / LAST_USED_PRESET_FILE
+
+    def _invalidate_universal_presets_cache(self) -> None:
+        self._universal_presets_cache_ts = 0.0
+        self._universal_presets_cache_dir_mtime = 0.0
+        self._universal_presets_cache = []
     
     def list_universal_presets(self) -> List[str]:
         """
@@ -671,15 +680,30 @@ class PresetManager:
         """
         if not self.base_dir.exists():
             return []
-        
+
+        now = time.time()
+        try:
+            dir_mtime = float(self.base_dir.stat().st_mtime)
+        except Exception:
+            dir_mtime = 0.0
+        if (
+            (now - self._universal_presets_cache_ts) < 5.0
+            and dir_mtime == self._universal_presets_cache_dir_mtime
+        ):
+            return list(self._universal_presets_cache)
+
         presets = []
         for path in self.base_dir.glob("*.json"):
             if path.name == "global.json":
                 continue
             if path.is_file():
                 presets.append(path.stem)
-        
-        return sorted(presets)
+
+        result = sorted(presets)
+        self._universal_presets_cache_ts = now
+        self._universal_presets_cache_dir_mtime = dir_mtime
+        self._universal_presets_cache = list(result)
+        return result
     
     def save_universal_preset(self, preset_name: str, data: Dict[str, Any]) -> str:
         """
@@ -721,6 +745,7 @@ class PresetManager:
         
         # Update last used
         self.set_last_used_universal_preset(safe_name)
+        self._invalidate_universal_presets_cache()
         
         return safe_name
     
@@ -755,6 +780,7 @@ class PresetManager:
         if preset_path.exists():
             try:
                 preset_path.unlink()
+                self._invalidate_universal_presets_cache()
                 return True
             except Exception:
                 return False
@@ -806,5 +832,3 @@ class PresetManager:
     def universal_preset_exists(self, preset_name: str) -> bool:
         """Check if a universal preset exists."""
         return self._universal_preset_path(preset_name).exists()
-
-

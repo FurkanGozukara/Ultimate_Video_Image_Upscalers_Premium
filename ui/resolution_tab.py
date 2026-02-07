@@ -31,19 +31,25 @@ def resolution_tab(preset_manager, shared_state: gr.State, base_dir: Path):
     Settings are saved per-model for flexibility.
     """
 
-    # Get available models from ALL pipelines
-    seedvr2_models = get_seedvr2_model_names()
-    gan_models = scan_gan_models(base_dir)
-    flashvsr_models = get_flashvsr_model_names()
-    rife_models = get_rife_model_names(base_dir)
-    
-    # Combine and deduplicate
-    combined_models = sorted(list({
-        *seedvr2_models, 
-        *gan_models,
-        *flashvsr_models,
-        *rife_models
-    }))
+    seed_controls = shared_state.value.get("seed_controls", {})
+    shared_models = seed_controls.get("available_models", [])
+    if not isinstance(shared_models, list):
+        shared_models = []
+    combined_models = sorted(
+        {str(model_name).strip() for model_name in (shared_models or []) if str(model_name).strip()}
+    )
+    if not combined_models:
+        # Fallback for legacy state/migrations: discover model lists directly.
+        seedvr2_models = get_seedvr2_model_names()
+        gan_models = scan_gan_models(base_dir)
+        flashvsr_models = get_flashvsr_model_names()
+        rife_models = get_rife_model_names(base_dir)
+        combined_models = sorted(list({
+            *seedvr2_models,
+            *gan_models,
+            *flashvsr_models,
+            *rife_models
+        }))
     if not combined_models:
         combined_models = ["default"]
 
@@ -56,7 +62,6 @@ def resolution_tab(preset_manager, shared_state: gr.State, base_dir: Path):
     # UNIVERSAL PRESET: Load from shared_state
     seed_controls = shared_state.value.get("seed_controls", {})
     resolution_settings = seed_controls.get("resolution_settings", {})
-    current_preset_name = seed_controls.get("current_preset_name")
     models_list = seed_controls.get("available_models", combined_models)
     
     # Merge with defaults
@@ -66,15 +71,6 @@ def resolution_tab(preset_manager, shared_state: gr.State, base_dir: Path):
             merged_defaults[key] = value
     
     values = [merged_defaults[k] for k in RESOLUTION_ORDER]
-    
-    if current_preset_name:
-        def update_status(state):
-            existing = state["health_banner"]["text"]
-            msg = f"✅ Resolution: Using universal preset '{current_preset_name}'"
-            state["health_banner"]["text"] = existing + "\n" + msg if existing else msg
-            return state
-        shared_state.value = update_status(shared_state.value)
-
     # Header
     gr.Markdown("### 📐 Resolution & Scene Split Settings")
     gr.Markdown("""
@@ -400,3 +396,4 @@ def resolution_tab(preset_manager, shared_state: gr.State, base_dir: Path):
         "preset_dropdown": preset_dropdown,
         "preset_status": preset_status,
     }
+

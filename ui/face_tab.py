@@ -60,9 +60,28 @@ def face_tab(preset_manager, global_settings: Dict[str, Any], shared_state: gr.S
                 base_dir = Path.cwd()
 
     # Get available models
-    seedvr2_models = get_seedvr2_model_names()
-    gan_models = _get_gan_model_names(base_dir)
-    combined_models = sorted(list({*seedvr2_models, *gan_models}))
+    seed_controls = shared_state.value.get("seed_controls", {})
+    shared_models = seed_controls.get("available_models", [])
+    if not isinstance(shared_models, list):
+        shared_models = []
+    combined_models = sorted(
+        {
+            str(model_name).strip()
+            for model_name in shared_models
+            if str(model_name).strip()
+            and (
+                str(model_name).lower().startswith("seedvr2_")
+                or str(model_name).lower().endswith(".pth")
+                or str(model_name).lower().endswith(".safetensors")
+                or str(model_name).lower().endswith(".gguf")
+            )
+        }
+    )
+    if not combined_models:
+        # Fallback for legacy state/migrations: discover model lists directly.
+        seedvr2_models = get_seedvr2_model_names()
+        gan_models = _get_gan_model_names(base_dir)
+        combined_models = sorted(list({*seedvr2_models, *gan_models}))
 
     # Build service callbacks
     service = build_face_callbacks(preset_manager, global_settings, combined_models, shared_state)
@@ -74,7 +93,6 @@ def face_tab(preset_manager, global_settings: Dict[str, Any], shared_state: gr.S
     # UNIVERSAL PRESET: Load from shared_state
     seed_controls = shared_state.value.get("seed_controls", {})
     face_settings = seed_controls.get("face_settings", {})
-    current_preset_name = seed_controls.get("current_preset_name")
     models_list = seed_controls.get("available_models", combined_models)
     
     # Merge with defaults
@@ -84,15 +102,6 @@ def face_tab(preset_manager, global_settings: Dict[str, Any], shared_state: gr.S
             merged_defaults[key] = value
     
     values = [merged_defaults.get(k, defaults.get(k, "")) for k in FACE_ORDER]
-    
-    if current_preset_name:
-        def update_status(state):
-            existing = state["health_banner"]["text"]
-            msg = f"✅ Face: Using universal preset '{current_preset_name}'"
-            state["health_banner"]["text"] = existing + "\n" + msg if existing else msg
-            return state
-        shared_state.value = update_status(shared_state.value)
-
     # Layout
     gr.Markdown("### 👤 Face Restoration Settings")
     gr.Markdown("*Configure face enhancement applied after upscaling across all models*")
@@ -625,3 +634,4 @@ def face_tab(preset_manager, global_settings: Dict[str, Any], shared_state: gr.S
         "preset_dropdown": preset_dropdown,
         "preset_status": preset_status,
     }
+

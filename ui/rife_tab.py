@@ -55,7 +55,6 @@ def rife_tab(
     # UNIVERSAL PRESET: Load from shared_state
     seed_controls = shared_state.value.get("seed_controls", {})
     rife_settings = seed_controls.get("rife_settings", {})
-    current_preset_name = seed_controls.get("current_preset_name")
     models_list = seed_controls.get("available_models", ["default"])
     
     # Merge with defaults
@@ -65,15 +64,18 @@ def rife_tab(
             merged_defaults[key] = value
     
     values = [merged_defaults[k] for k in RIFE_ORDER]
-    
-    if current_preset_name:
-        def update_status(state):
-            existing = state["health_banner"]["text"]
-            msg = f"✅ RIFE: Using universal preset '{current_preset_name}'"
-            state["health_banner"]["text"] = existing + "\n" + msg if existing else msg
-            return state
-        shared_state.value = update_status(shared_state.value)
 
+    shared_rife_models = sorted(
+        {
+            str(model_name).strip()
+            for model_name in (models_list or [])
+            if str(model_name).strip() and (
+                str(model_name).strip().lower().startswith("rife")
+                or str(model_name).strip().lower() in {"anime", "rife-anime"}
+                or str(model_name).strip().lower().replace("v", "", 1).replace(".", "", 1).isdigit()
+            )
+        }
+    )
     # GPU availability check (parent-process safe: NO torch import)
     import platform
     cuda_available = False
@@ -208,7 +210,7 @@ def rife_tab(
                             info="Custom path to RIFE model directory. Only needed if models are in non-standard location."
                         )
                         
-                        _rife_model_choices = _discover_rife_models()
+                        _rife_model_choices = list(shared_rife_models) if shared_rife_models else _discover_rife_models()
                         _rife_model_value = str(values[5] or "").strip()
                         if _rife_model_value not in _rife_model_choices:
                             preferred_default = get_rife_default_model()
@@ -824,3 +826,5 @@ def rife_tab(
         "preset_dropdown": preset_dropdown,
         "preset_status": preset_status,
     }
+
+

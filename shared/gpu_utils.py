@@ -18,7 +18,7 @@ from threading import Lock
 from typing import Optional, List, Tuple
 
 _GPU_INFO_LOCK = Lock()
-_GPU_INFO_CACHE_TTL_SEC = 2.0
+_GPU_INFO_CACHE_TTL_SEC = 30.0
 _GPU_INFO_CACHE: tuple[float, List["GPUInfo"]] = (0.0, [])
 
 _CUDA_VER_LOCK = Lock()

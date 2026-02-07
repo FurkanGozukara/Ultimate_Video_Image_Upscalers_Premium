@@ -4,6 +4,7 @@ Queue tab UI for monitoring and managing waiting processing jobs.
 
 from __future__ import annotations
 
+import time
 from typing import List
 
 import gradio as gr
@@ -56,9 +57,10 @@ def queue_tab(queue_tab_component) -> None:
         clear_btn = gr.Button("Clear All Waiting", variant="stop")
 
     action_status = gr.Markdown("")
-    queue_timer = gr.Timer(value=1.0, active=True)
+    queue_timer = gr.Timer(value=2.0, active=True)
+    queue_sync_signature = gr.State(value="")
 
-    def refresh_queue(selected_ids):
+    def refresh_queue(selected_ids, previous_signature: str = ""):
         selected_ids = list(selected_ids or [])
         snapshot = queue_manager.snapshot()
         waiting_items = list(snapshot.get("waiting", []))
@@ -85,6 +87,18 @@ def queue_tab(queue_tab_component) -> None:
         ]
         waiting_ids = {item["job_id"] for item in waiting_items}
         valid_selected = [job_id for job_id in selected_ids if job_id in waiting_ids]
+        time_bucket = int(time.time() // 10) if (waiting_count > 0 or active) else 0
+        signature = "|".join(
+            [
+                str(waiting_count),
+                str(active.get("job_id") if isinstance(active, dict) else ""),
+                ",".join(sorted(waiting_ids)),
+                ",".join(valid_selected),
+                str(time_bucket),
+            ]
+        )
+        if signature == str(previous_signature or ""):
+            return gr.skip()
 
         return (
             gr.update(value=summary_text),
@@ -92,6 +106,7 @@ def queue_tab(queue_tab_component) -> None:
             gr.update(value=waiting_table),
             gr.update(choices=choices, value=valid_selected),
             gr.update(label=f"Queue ({waiting_count})"),
+            signature,
         )
 
     def delete_selected(selected_ids):
@@ -110,25 +125,25 @@ def queue_tab(queue_tab_component) -> None:
             return gr.update(value="Queue is already empty.")
         return gr.update(value=f"Cleared {len(removed)} waiting job(s).")
 
-    refresh_outputs = [queue_summary, active_job, waiting_jobs, waiting_selector, queue_tab_component]
+    refresh_outputs = [queue_summary, active_job, waiting_jobs, waiting_selector, queue_tab_component, queue_sync_signature]
 
     refresh_btn.click(
         fn=refresh_queue,
-        inputs=[waiting_selector],
+        inputs=[waiting_selector, queue_sync_signature],
         outputs=refresh_outputs,
         queue=False,
         show_progress="hidden",
     )
     queue_tab_component.select(
         fn=refresh_queue,
-        inputs=[waiting_selector],
+        inputs=[waiting_selector, queue_sync_signature],
         outputs=refresh_outputs,
         queue=False,
         show_progress="hidden",
     )
     queue_timer.tick(
         fn=refresh_queue,
-        inputs=[waiting_selector],
+        inputs=[waiting_selector, queue_sync_signature],
         outputs=refresh_outputs,
         queue=False,
         show_progress="hidden",
@@ -142,7 +157,7 @@ def queue_tab(queue_tab_component) -> None:
         show_progress="hidden",
     ).then(
         fn=refresh_queue,
-        inputs=[waiting_selector],
+        inputs=[waiting_selector, queue_sync_signature],
         outputs=refresh_outputs,
         queue=False,
         show_progress="hidden",
@@ -155,7 +170,7 @@ def queue_tab(queue_tab_component) -> None:
         show_progress="hidden",
     ).then(
         fn=refresh_queue,
-        inputs=[waiting_selector],
+        inputs=[waiting_selector, queue_sync_signature],
         outputs=refresh_outputs,
         queue=False,
         show_progress="hidden",
