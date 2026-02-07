@@ -350,7 +350,10 @@ def flashvsr_tab(
             image_slider = gr.ImageSlider(
                 label="🔍 Comparison",
                 interactive=False,
-                height=500
+                slider_position=50,
+                max_height=1000,
+                buttons=["download"],
+                elem_classes=["native-image-comparison-slider"],
             )
             
             video_comparison_html = gr.HTML(

@@ -389,10 +389,10 @@ def gan_tab(
             image_slider = gr.ImageSlider(
                 label="🔍 Before/After Comparison",
                 interactive=False,
-                height=500,
                 slider_position=50,
-                max_height=600,
-                buttons=["download", "fullscreen"]
+                max_height=1000,
+                buttons=["download"],
+                elem_classes=["native-image-comparison-slider"],
             )
             
             # Video Comparison with custom HTML5 slider
