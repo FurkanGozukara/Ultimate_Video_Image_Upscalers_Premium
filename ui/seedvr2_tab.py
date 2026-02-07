@@ -710,8 +710,9 @@ def seedvr2_tab(
                     cancel_btn = gr.Button(
                         " Cancel (subprocess only)",
                         variant="stop",
-                        size="sm",
-                        scale=0,
+                        size="md",
+                        min_width=170,  # Middle size: larger than small, not oversized
+                        scale=1,
                     )
             
             with gr.Accordion(" Upscaled Output", open=True):
@@ -1641,18 +1642,55 @@ def seedvr2_tab(
                 queue_manager.cancel_waiting([ticket.job_id])
     
     def run_preview_wrapper(*args, progress=gr.Progress()):
-        """Wrapper to properly handle generator function for Gradio 6.2.0"""
+        """Queue-aware wrapper for preview action."""
         live_state = args[-1] if (args and isinstance(args[-1], dict)) else {}
         queued_state = snapshot_queue_state(live_state)
         queued_global_settings = snapshot_global_settings(global_settings)
-        for payload in service["run_action"](
-            *args[:-1],
-            preview_only=True,
-            state=queued_state,
-            progress=progress,
-            global_settings_snapshot=queued_global_settings,
-        ):
-            yield merge_payload_state(payload, live_state)
+        queue_enabled = bool(queued_global_settings.get("queue_enabled", True))
+        ticket = queue_manager.submit("SeedVR2", "Preview")
+        acquired_slot = queue_manager.is_active(ticket.job_id)
+
+        try:
+            if not queue_enabled:
+                if not acquired_slot:
+                    queue_manager.cancel_waiting([ticket.job_id])
+                    yield _queue_disabled_busy_output(live_state)
+                    return
+                for payload in service["run_action"](
+                    *args[:-1],
+                    preview_only=True,
+                    state=queued_state,
+                    progress=progress,
+                    global_settings_snapshot=queued_global_settings,
+                ):
+                    yield merge_payload_state(payload, live_state)
+                return
+
+            while not ticket.start_event.wait(timeout=0.5):
+                if ticket.cancel_event.is_set():
+                    yield _queued_cancelled_output(live_state, ticket.job_id)
+                    return
+                pos = queue_manager.waiting_position(ticket.job_id)
+                yield _queued_waiting_output(live_state, ticket.job_id, pos)
+
+            if ticket.cancel_event.is_set() and not queue_manager.is_active(ticket.job_id):
+                yield _queued_cancelled_output(live_state, ticket.job_id)
+                return
+
+            acquired_slot = True
+            for payload in service["run_action"](
+                *args[:-1],
+                preview_only=True,
+                state=queued_state,
+                progress=progress,
+                global_settings_snapshot=queued_global_settings,
+            ):
+                yield merge_payload_state(payload, live_state)
+        finally:
+            if acquired_slot:
+                queue_manager.complete(ticket.job_id)
+            else:
+                queue_manager.cancel_waiting([ticket.job_id])
     
     # Main action buttons with gr.Progress
     upscale_btn.click(
@@ -1673,7 +1711,10 @@ def seedvr2_tab(
         outputs=[
             status_box, log_box, progress_indicator, output_video, output_image,
             chunk_info, resume_status, chunk_progress, comparison_note, image_slider, video_comparison_html, chunk_gallery, chunk_preview_video, batch_gallery, shared_state
-        ]
+        ],
+        concurrency_limit=32,
+        concurrency_id="app_processing_queue",
+        trigger_mode="multiple",
     )
 
     # Cancel button with confirmation requirement
@@ -1685,17 +1726,18 @@ def seedvr2_tab(
                 gr.update(value="Cancellation requires confirmation. Please enable the checkbox above."),
                 gr.update(),
                 gr.update(),
+                gr.update(value=False),
                 state
             )
         
         # User confirmed - proceed with cancellation
         status_upd, log_text, vid_upd, img_upd = service["cancel_action"]()
-        return status_upd, log_text, vid_upd, img_upd, state
+        return status_upd, log_text, vid_upd, img_upd, gr.update(value=False), state
     
     cancel_btn.click(
         fn=handle_cancel_with_confirmation,
         inputs=[cancel_confirm, shared_state],
-        outputs=[status_box, log_box, output_video, output_image, shared_state]
+        outputs=[status_box, log_box, output_video, output_image, cancel_confirm, shared_state]
     )
 
     # Utility buttons

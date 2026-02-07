@@ -1485,6 +1485,15 @@ def chunk_and_process(
     Returns:
         (returncode, log, final_output_path, chunk_count)
     """
+    # Clear stale cancellation state from previous jobs so a fresh run can start
+    # cleanly after a cancel. Mid-run cancels still work via runner.cancel().
+    try:
+        reset_cancel = getattr(runner, "reset_cancel_state", None)
+        if callable(reset_cancel):
+            reset_cancel()
+    except Exception:
+        pass
+
     input_path = normalize_path(settings["input_path"])
     # When inputs are preprocessed (e.g., downscaled) we still want to preserve the original audio.
     audio_source_for_mux = normalize_path(settings.get("_original_input_path_before_preprocess")) or input_path

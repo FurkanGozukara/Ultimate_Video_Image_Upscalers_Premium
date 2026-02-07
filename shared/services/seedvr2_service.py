@@ -1302,19 +1302,42 @@ def _process_single_file(
                 on_progress=lambda x: progress_cb(x) if progress_cb else None,
                 preview_only=preview_only
             )
+            runner_canceled = bool(getattr(runner, "is_canceled", lambda: False)())
             
             # Add informative message if native streaming is being used
             native_chunk_size = settings.get("chunk_size", 0)
             if native_chunk_size > 0:
-                status = "Upscale complete (SeedVR2 native streaming)" if result.returncode == 0 else f"Upscale exited with code {result.returncode}"
+                if result.returncode == 0:
+                    status = "Upscale complete (SeedVR2 native streaming)"
+                elif runner_canceled:
+                    status = "Cancelled (SeedVR2 native streaming)"
+                else:
+                    status = f"Upscale exited with code {result.returncode}"
                 chunk_summary = f"SeedVR2 native streaming: {native_chunk_size} frames/chunk (CLI-internal, memory-efficient)"
                 chunk_info_msg = f"Native streaming enabled: {native_chunk_size} frames/chunk\nTemporal overlap: {settings.get('temporal_overlap', 0)}\nMemory-bounded processing for long videos."
-                chunk_progress_msg = "Native streaming: CLI-internal chunking"
+                chunk_progress_msg = (
+                    "Cancelled by user during native streaming."
+                    if runner_canceled
+                    else "Native streaming: CLI-internal chunking"
+                )
             else:
-                status = "Upscale complete" if result.returncode == 0 else f"Upscale exited with code {result.returncode}"
+                if result.returncode == 0:
+                    status = "Upscale complete"
+                elif runner_canceled:
+                    status = "Cancelled by user"
+                else:
+                    status = f"Upscale exited with code {result.returncode}"
                 chunk_summary = "Single pass (entire video loaded at once)"
-                chunk_info_msg = "Single-pass processing (entire video in memory)"
-                chunk_progress_msg = "Single pass: no chunking"
+                chunk_info_msg = (
+                    "Cancelled by user during single-pass processing"
+                    if runner_canceled
+                    else "Single-pass processing (entire video in memory)"
+                )
+                chunk_progress_msg = (
+                    "Cancelled by user"
+                    if runner_canceled
+                    else "Single pass: no chunking"
+                )
 
         # Extract output paths
         if result.output_path:
@@ -2471,6 +2494,13 @@ def build_seedvr2_callbacks(
             )
             state = state or {"seed_controls": {}, "operation_status": "ready"}
             state["operation_status"] = "running"
+            # Ensure a previous cancel does not block a fresh run.
+            try:
+                reset_cancel = getattr(runner, "reset_cancel_state", None)
+                if callable(reset_cancel):
+                    reset_cancel()
+            except Exception:
+                pass
             # Clear any previous VRAM OOM banner at the start of a new run.
             clear_vram_oom_alert(state)
             seed_controls = state.get("seed_controls", {})

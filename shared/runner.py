@@ -46,6 +46,9 @@ class Runner:
         self.output_dir = Path(output_dir)
         self._lock = threading.Lock()
         self._active_process: Optional[subprocess.Popen] = None
+        # Guard against overlapping SeedVR2 subprocess runs. One active SeedVR2
+        # run at a time keeps cancellation/process tracking deterministic.
+        self._seedvr2_inflight = False
         self._active_mode = "subprocess"
         self._log_lines: List[str] = []
         self._canceled = False
@@ -86,6 +89,11 @@ class Runner:
         """Toggle metadata emission (run summaries) at runtime."""
         self._telemetry_enabled = bool(enabled)
 
+    def reset_cancel_state(self):
+        """Clear stale cancellation state before a new processing run."""
+        with self._lock:
+            self._canceled = False
+
     # ------------------------------------------------------------------ #
     # Cancellation
     # ------------------------------------------------------------------ #
@@ -101,10 +109,17 @@ class Runner:
         """
         with self._lock:
             proc = self._active_process
+            if not proc:
+                # A SeedVR2 run may be in pre-launch setup (vcvars/env prep) before
+                # Popen is assigned. Mark cancel requested so launch can be aborted.
+                if self._seedvr2_inflight:
+                    self._canceled = True
+                    return True
+                # No active process to cancel. Ensure stale cancel state does not
+                # poison the next queued/chunked run.
+                self._canceled = False
+                return False
             self._canceled = True
-        
-        if not proc:
-            return False
         
         try:
             if platform.system() == "Windows":
@@ -427,6 +442,19 @@ class Runner:
         ENHANCED: Now prints all subprocess output to console (CMD) for user visibility,
         in addition to sending it to the on_progress callback for UI updates.
         """
+        # Guard against overlapping SeedVR2 runs (e.g., preview + upscale clicked together).
+        with self._lock:
+            if self._seedvr2_inflight:
+                busy_msg = (
+                    "Another SeedVR2 run is already active. "
+                    "Wait for it to finish or cancel it before starting a new run."
+                )
+                if on_progress:
+                    on_progress(f"{busy_msg}\n")
+                return RunResult(1, None, busy_msg)
+            self._seedvr2_inflight = True
+            self._canceled = False
+
         # Helper function to log to both console AND callback
         def log_output(message: str, force_console: bool = True):
             """Log message to console (always) and callback (if provided)."""
@@ -515,6 +543,13 @@ class Runner:
         start_time = time.time()  # Track execution time
 
         try:
+            with self._lock:
+                if self._canceled:
+                    msg = "[SeedVR2] Run canceled before subprocess launch.\n"
+                    log_lines.append(msg.strip())
+                    log_output(msg)
+                    return RunResult(1, None, "\n".join(log_lines))
+
             log_output("[SeedVR2] Launching CLI process...\n")
 
             proc = subprocess.Popen(
@@ -640,6 +675,7 @@ class Runner:
         finally:
             with self._lock:
                 self._active_process = None
+                self._seedvr2_inflight = False
             
             # Also clear CUDA cache on error/cancellation
             try:
