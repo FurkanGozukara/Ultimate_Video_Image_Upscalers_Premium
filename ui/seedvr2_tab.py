@@ -750,7 +750,7 @@ def seedvr2_tab(
                 interactive=False,
                 slider_position=50,
                 max_height=1000,
-                buttons=["download"],
+                buttons=["download", "fullscreen"],
                 visible=False,
                 elem_classes=["native-image-comparison-slider"],
             )
@@ -989,7 +989,7 @@ def seedvr2_tab(
                 "** IMPORTANT:** Cancel button only works in **subprocess mode**. In-app mode runs cannot be cancelled mid-process.\n\n"
                 "** SeedVR2 Recommendation:** **Always use subprocess mode**. In-app provides no benefits for SeedVR2 due to CLI architecture (models reload each run). Switch modes in Global Settings tab."
             )
-            gr.Markdown("**Comparison:** Native Gradio ImageSlider with download support for images. Custom HTML5 slider for videos.")
+            gr.Markdown("**Comparison:** Native Gradio ImageSlider with download and fullscreen support for images. Custom HTML5 slider for videos.")
 
     # ============================================================================
     #  PRESET INPUT LIST - CRITICAL SYNCHRONIZATION POINT

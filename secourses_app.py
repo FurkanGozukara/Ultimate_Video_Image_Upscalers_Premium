@@ -570,6 +570,67 @@ def main():
       }
     }
     """
+    CUSTOM_HEAD = """
+    <script>
+    (() => {
+      if (window.__secoursesImageSliderFsShimInstalled) return;
+      window.__secoursesImageSliderFsShimInstalled = true;
+
+      const getFsElement = () =>
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.msFullscreenElement ||
+        null;
+
+      const requestFs = (el) => {
+        if (!el) return;
+        const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+        if (typeof fn === "function") fn.call(el);
+      };
+
+      const exitFs = () => {
+        const fn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+        if (typeof fn === "function") fn.call(document);
+      };
+
+      document.addEventListener(
+        "click",
+        (evt) => {
+          const btn = evt.target && evt.target.closest ? evt.target.closest("button") : null;
+          if (!btn) return;
+
+          const wrapper = btn.closest(".native-image-comparison-slider");
+          if (!wrapper) return;
+
+          const label = (
+            btn.getAttribute("aria-label") ||
+            btn.getAttribute("title") ||
+            btn.innerText ||
+            ""
+          ).toLowerCase();
+
+          if (!label.includes("fullscreen")) return;
+
+          evt.preventDefault();
+          evt.stopImmediatePropagation();
+
+          if (getFsElement()) {
+            exitFs();
+            return;
+          }
+
+          const target =
+            wrapper.querySelector(".image-container") ||
+            wrapper.querySelector(".slider-wrap") ||
+            wrapper;
+
+          requestFs(target);
+        },
+        true
+      );
+    })();
+    </script>
+    """
 
     # =========================================================================
     # UNIVERSAL PRESET SYSTEM - Load last used preset on startup
@@ -630,7 +691,7 @@ def main():
     startup_preset, startup_preset_name, all_models = load_startup_universal_preset()
     sync_defaults = get_all_defaults(BASE_DIR, all_models)
     
-    with gr.Blocks(title=APP_TITLE, theme=modern_theme, css=CUSTOM_CSS) as demo:
+    with gr.Blocks(title=APP_TITLE, theme=modern_theme, css=CUSTOM_CSS, head=CUSTOM_HEAD) as demo:
         # =========================================================================
         # SHARED STATE - Populated from UNIVERSAL PRESET on startup
         # =========================================================================

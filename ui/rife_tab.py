@@ -452,7 +452,7 @@ def rife_tab(
                 interactive=False,
                 slider_position=50,
                 max_height=1000,
-                buttons=["download"],
+                buttons=["download", "fullscreen"],
                 elem_classes=["native-image-comparison-slider"],
             )
             
