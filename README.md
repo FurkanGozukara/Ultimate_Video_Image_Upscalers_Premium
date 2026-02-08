@@ -22,7 +22,7 @@
 <img width="3840" height="2371" alt="screencapture-127-0-0-1-7860-2026-02-08-14_13_31" src="https://github.com/user-attachments/assets/b392c8da-dd38-4cba-baa0-2156ab316bbb" />
 <img width="3840" height="4683" alt="screencapture-127-0-0-1-7860-2026-02-08-14_13_36" src="https://github.com/user-attachments/assets/f0f88683-8ec1-4ecf-9e96-f4e5b2c7d667" />
 
-Tier 1: Core Product Features (Most Important)
+## Tier 1: Core Product Features (Most Important)
 
   - Multi-pipeline app with dedicated tabs for SeedVR2, GAN, RIFE, FlashVSR+, Face Restoration, Resolution/Scene Split,
 Output/Comparison, Queue, and Health.
@@ -41,7 +41,7 @@ static-frame skip, recursion depth.
 - Global face restoration enable + global strength control from Global Settings.
 - Unified cross-model resolution strategy: Upscale-x, max-edge cap, and pre-downscale-then-upscale behavior.
 
-  Tier 2: Output, Encoding, and Comparison
+##  Tier 2: Output, Encoding, and Comparison
 
   - Output format controls: auto/mp4/png and PNG-sequence toggles.
 - Video encoding controls: codec, pixel format, CRF quality, preset speed.
@@ -58,7 +58,7 @@ static-frame skip, recursion depth.
 - Fullscreen and zoom-oriented comparison preferences.
 - Metadata/telemetry settings exposed in Output tab.
 
-  Tier 3: Scale, Throughput, and Long-Run Processing
+##   Tier 3: Scale, Throughput, and Long-Run Processing
 
   - Universal PySceneDetect-based chunking for all major pipelines.
 - Static chunking fallback (fixed seconds + overlap).
@@ -74,7 +74,7 @@ static-frame skip, recursion depth.
 - Queue snapshot isolation so queued jobs run with their captured settings.
 - Queue-disabled mode option to ignore extra clicks while busy.
 
-  - Universal preset system that stores all tab settings in one preset file.
+##  Tier 4: Universal preset system that stores all tab settings in one preset file.
 - Auto-load last-used universal preset at startup.
 - Shared-state sync so loading one preset propagates to all tabs.
 - Per-tab model-context presets still supported (save/load/delete/last-used).
@@ -83,7 +83,7 @@ static-frame skip, recursion depth.
 - Global settings persistence (global.json) for output/temp/telemetry/queue/mode/model-cache paths.
 - Named global config profiles (save/load/delete) in Global Settings.
 
-  Tier 5: Reliability, Safety, and Recovery
+##   Tier 5: Reliability, Safety, and Recovery
 - Default subprocess execution mode with strong cancellation and cleanup behavior.
 - Confirm-cancel safety checkbox in processing tabs.
 - VRAM OOM detection and prominent OOM alert banner with remediation guidance.
@@ -96,7 +96,7 @@ compatibility checks).
 - Automatic ffmpeg-related checks and fallbacks in multiple paths.
 - Audio preservation/replacement utilities for merged/chunked outputs.
 
-  Tier 6: System Diagnostics and Environment Control
+##   Tier 6: System Diagnostics and Environment Control
 
   - Health checks for ffmpeg, CUDA, VS Build Tools, writable dirs, and disk space.
 - Gradio compatibility and source scan reporting.
@@ -106,7 +106,7 @@ compatibility checks).
 - Launcher environment variable integration (TEMP/TMP, MODELS_DIR, HF_HOME, TRANSFORMERS_CACHE, HF_DATASETS_CACHE).
 - Editable model cache path controls in Global Settings with restart guidance.
 
-  Tier 7: UX and Operational Convenience (Least Important)
+##   Tier 7: UX and Operational Convenience (Least Important)
 
   - File upload plus manual path entry in all major tabs.
 - Auto media preview (image/video) in tabs.
