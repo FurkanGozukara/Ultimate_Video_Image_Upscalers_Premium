@@ -1,10 +1,14 @@
 # Made for SECourses Premium Members : https://www.patreon.com/posts/150202809
 
+## Download Link : https://www.patreon.com/posts/150202809
+
 ## 4K HD Tutorial : https://www.youtube.com/watch?v=bPWsg8DREiM
 
 ### SECourses Ultimate Video and Image Upscaler Pro - SeedVR2 - FlashVSR+ - Face Restoration - Gan Upscalers - Queue System - Fully Automated Movie Restoration and Upscale Studio
 
 #### It has been long waited to have a studio level video and image upscaler app. Today we have publishing the version 1.0 of SECourses Ultimate Video and Image Upscaler Pro. It is supporting SeedVR2, FlashVSR+, Gan based upscalers, RIFE frame interpolation, full queue system, full batch folder processing, scene / chunked based processing and many more. It is fully working on every cloud and consumer GPUs like RTX 2000, 3000, 4000, 5000 series and H100, H200, B200, RTX PRO 6000. We are installing app with latest Torch and CUDA versions atm all fully automatic with pre-compiled libraries. Even Torch compile is fully and automatically working.
+
+#### Download Link : https://www.patreon.com/posts/150202809
 
 ![screencapture-127-0-0-1-7860-2026-02-08-14_12_21](https://github.com/user-attachments/assets/722f715b-2c5c-4f50-ae37-8b6280146787)
 
