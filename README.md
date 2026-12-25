@@ -1,3 +1,72 @@
+<!-- SECOURSES:START -->
+<div align="center">
+
+# Ultimate Video and Image Upscaler V1: SeedVR2, FlashVSR+ and RIFE
+
+**The first release of the SECourses upscaler app, with SeedVR2, FlashVSR+, GAN models, face restoration and RIFE. Members now use the newer Upscaler Pro.**
+
+<a href="https://www.patreon.com/posts/150202809"><img src="https://img.shields.io/badge/Patreon-Get%20the%20files-F96854?style=for-the-badge&amp;logo=patreon&amp;logoColor=white" alt="SECourses Upscaler Pro: SeedVR2 &amp; FlashVSR+ Video and Image Upscaler"></a>
+<a href="https://furkangozukara.com/apps/secourses-upscaler-pro-seedvr2-flashvsr-video-and-image-upscaler/"><img src="https://img.shields.io/badge/Guide-furkangozukara.com-0EA5E9?style=for-the-badge&amp;logo=readthedocs&amp;logoColor=white" alt="Guide on furkangozukara.com"></a>
+<a href="https://www.youtube.com/watch?v=bPWsg8DREiM"><img src="https://img.shields.io/badge/YouTube-SECourses-C50C0C?style=for-the-badge&amp;logo=youtube&amp;logoColor=white" alt="SECourses video tutorial on YouTube"></a>
+<a href="https://discord.com/servers/software-engineering-courses-secourses-772774097734074388"><img src="https://img.shields.io/badge/Discord-Community-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="SECourses Discord community"></a>
+
+</div>
+
+> [!IMPORTANT]
+> **Made for SECourses Patreon members.** Get the 1-click installer, the files and every update from this Patreon post: **[SECourses Upscaler Pro: SeedVR2 & FlashVSR+ Video and Image Upscaler](https://www.patreon.com/posts/150202809)**
+>
+> Not a member, or want to use it in another way? Ask me through [the About page of furkangozukara.com](https://furkangozukara.com/about/).
+
+This repository keeps the first version of the SECourses video and image upscaler, published in February 2026. It already had SeedVR2, FlashVSR+, GAN upscalers, RIFE frame interpolation, scene splitting and a job queue in one Gradio app.
+
+Development goes on in [SECourses_Premium_Upscaler_Pro](https://github.com/FurkanGozukara/SECourses_Premium_Upscaler_Pro), which adds RelayVSR, DLSS 5, Chains, Auto Tune and more engines. The installer on Patreon always gives you the current app, so choose that one for a new install.
+
+## 📺 Video tutorials
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=bPWsg8DREiM"><img src="https://img.youtube.com/vi/bPWsg8DREiM/maxresdefault.jpg" width="100%" alt="The Best Open-Source Upscale Right Now? SeedVR2 and FlashVSR+ in Upscaler Pro V1.0"></a><br><a href="https://www.youtube.com/watch?v=bPWsg8DREiM"><b>The Best Open-Source Upscale Right Now? SeedVR2 and FlashVSR+ in Upscaler Pro V1.0</b></a><br><a href="https://furkangozukara.com/videos/seedvr2-and-flashvsr-studio-level-image-and-video-upscaler-pro/">Chapters, notes and transcript</a></td>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=_WT4C78j5-c"><img src="https://img.youtube.com/vi/_WT4C78j5-c/maxresdefault.jpg" width="100%" alt="SECourses FlashVSR+ vs Topaz AI: Massive Detail Difference in Two Viral AI Video Tests"></a><br><a href="https://www.youtube.com/watch?v=_WT4C78j5-c"><b>SECourses FlashVSR+ vs Topaz AI: Massive Detail Difference in Two Viral AI Video Tests</b></a><br><a href="https://furkangozukara.com/videos/this-local-ai-video-upscaler-adds-far-more-detail-than-topaz-ai/">Chapters, notes and transcript</a></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=B9vpgY5p-3o"><img src="https://img.youtube.com/vi/B9vpgY5p-3o/maxresdefault.jpg" width="100%" alt="The Complete AI Video Upscaling Guide: 9 Engines, DLSS 5, Chains and Whole Movies in 65 Minutes"></a><br><a href="https://www.youtube.com/watch?v=B9vpgY5p-3o"><b>The Complete AI Video Upscaling Guide: 9 Engines, DLSS 5, Chains and Whole Movies in 65 Minutes</b></a><br><a href="https://furkangozukara.com/videos/turn-small-blurry-videos-into-sharp-4k-on-your-own-gpu-relayvsr-is/">Chapters, notes and transcript</a></td>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=QHa7-HG5cgE"><img src="https://img.youtube.com/vi/QHa7-HG5cgE/maxresdefault.jpg" width="100%" alt="Every AI Video Upscaler Tested and Timed: RelayVSR Takes Gold at 60 Seconds"></a><br><a href="https://www.youtube.com/watch?v=QHa7-HG5cgE"><b>Every AI Video Upscaler Tested and Timed: RelayVSR Takes Gold at 60 Seconds</b></a><br><a href="https://furkangozukara.com/videos/night-race-to-4k-relayvsr-beats-flashvsr-and-seedvr2-on-the-same/">Chapters, notes and transcript</a></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="https://www.youtube.com/watch?v=27kdYJlOONA"><img src="https://img.youtube.com/vi/27kdYJlOONA/maxresdefault.jpg" width="100%" alt="SeedVR2 7B Sharp: The Most Faithful AI Video Upscaler for Faces, Fur and Text in 4K"></a><br><a href="https://www.youtube.com/watch?v=27kdYJlOONA"><b>SeedVR2 7B Sharp: The Most Faithful AI Video Upscaler for Faces, Fur and Text in 4K</b></a><br><a href="https://furkangozukara.com/videos/turn-blurry-low-res-video-into-sharp-4k-ai-video-upscaler-on-your-pc/">Chapters, notes and transcript</a></td>
+</tr>
+</table>
+
+## 📖 Guides on furkangozukara.com
+
+- [SECourses Upscaler Pro: SeedVR2 & FlashVSR+ Video and Image Upscaler](https://furkangozukara.com/apps/secourses-upscaler-pro-seedvr2-flashvsr-video-and-image-upscaler/): SECourses Upscaler Pro turns low-resolution videos and images into sharp 1080p, 2K and 4K results with nine AI engines in one standalone app.
+- [Best Local Video Upscaler in 2026: A Topaz Video AI Alternative for Your PC](https://furkangozukara.com/guides/best-local-video-upscaler-topaz-alternative/): Looking for a Topaz Video AI alternative? See the best local video upscaler options for PC, which to pick for video or images, VRAM needs and installers.
+- [SeedVR2 vs FlashVSR+ Video Upscaler Compared for Speed, VRAM and Quality](https://furkangozukara.com/guides/seedvr2-vs-flashvsr-video-upscaling/): SeedVR2 vs FlashVSR video upscaler compared on the same 4K job, with speed, VRAM from 8 GB, image and video strengths and the settings that matter most.
+- [AI Video & Image Upscaling Tutorials: SeedVR2, FlashVSR+, RelayVSR, SUPIR](https://furkangozukara.com/playlists/video-and-image-upscalers/): Upscale blurry, low-resolution videos and photos to sharp 4K with local AI upscalers on your own GPU.
+
+## 🧩 Related SECourses apps and posts
+
+- **[SeedVR2 & FlashVSR+ Image and Video Upscaler Pro V1 Released](https://www.patreon.com/posts/150450212)**: SECourses Ultimate Video and Image Upscaler Pro 1.0 release video: SeedVR2, FlashVSR+, GAN upscalers and RIFE frame interpolation with a full queue system. ([guide](https://furkangozukara.com/apps/seedvr2-flashvsr-image-and-video-upscaler-pro-v1-released/))
+- **[SECourses Upscaler Pro Tutorial: FlashVSR+ & SeedVR2.5 vs Topaz AI](https://www.patreon.com/posts/151588102)**: SECourses Upscaler Pro beats Topaz AI by far in side-by-side video tests, using specialized FlashVSR+ and SeedVR2.5 on local GPUs with as little as 8 GB VRAM. ([guide](https://furkangozukara.com/apps/secourses-upscaler-pro-tutorial-flashvsr-seedvr2-5-vs-topaz-ai/))
+
+## ❓ Questions and answers
+
+**Which SECourses upscaler should I install?**
+
+Install the current Upscaler Pro from the [Patreon post](https://www.patreon.com/posts/150202809). This repository is the older first version.
+
+**What could the first version do?**
+
+It upscaled videos, images and frame folders with SeedVR2, FlashVSR+ and GAN models, raised the frame rate with RIFE and restored faces. The [release video](https://www.youtube.com/watch?v=bPWsg8DREiM) shows it.
+
+## 🔗 SECourses links
+
+[Patreon](https://www.patreon.com/c/SECourses) · [furkangozukara.com](https://furkangozukara.com/) · [YouTube](https://www.youtube.com/@SECourses) · [Discord](https://discord.com/servers/software-engineering-courses-secourses-772774097734074388) · [Stable Diffusion and generative AI hub](https://github.com/FurkanGozukara/Stable-Diffusion) · [About Dr. Furkan Gözükara](https://furkangozukara.com/about/)
+
+---
+
+<!-- SECOURSES:END -->
+
 # Made for SECourses Premium Members : https://www.patreon.com/posts/150202809
 
 ## Download Link : https://www.patreon.com/posts/150202809
